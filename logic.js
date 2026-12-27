@@ -181,10 +181,36 @@
     return out;
   }
 
-  // 100 achievements, worked out from the entries each time. Only finished shifts and overtime count.
+  function orthodoxEaster(y) {
+    const d = (19 * (y % 19) + 15) % 30, e = (2 * (y % 4) + 4 * (y % 7) - d + 34) % 7;
+    return Date.UTC(y, Math.floor((d + e + 114) / 31) - 1, ((d + e + 114) % 31) + 1) / 864e5 + 13; // Julian to Gregorian, valid to 2099
+  }
+  // Festivals whose date moves with lunar calendars: 'MM-DD' for 2027, 2028, 2029, 2030.
+  // Each also has how many days before and after still count (sunset starts, local moon sighting).
+  // ADD MORE YEARS HERE before 2031.
+  const MOVING = {
+    lunarNewYear: [['02-06', '01-26', '02-13', '02-03'], 0, 1],
+    midAutumn: [['09-15', '10-03', '09-22', '09-12'], 0, 0],
+    holi: [['03-22', '03-11', '03-01', '03-19'], 1, 1],
+    diwali: [['10-29', '10-17', '11-05', '10-26'], 1, 0],
+    vesak: [['05-20', '05-08', '05-27', '05-17'], 0, 0],
+    ramadan: [['02-08', '01-28', '01-16', '01-05'], 0, 29],
+    eidFitr: [['03-09', '02-26', '02-14', '02-04'], 0, 1],
+    eidAdha: [['05-16', '05-05', '04-24', '04-13'], 0, 1],
+    passover: [['04-22', '04-11', '03-31', '04-18'], 1, 7],
+    roshHashanah: [['10-02', '09-21', '09-10', '09-28'], 1, 1],
+    yomKippur: [['10-11', '09-30', '09-19', '10-07'], 1, 0],
+    hanukkah: [['12-25', '12-13', '12-02', '12-21'], 1, 7]
+  };
+  function isMoving(key, n) {
+    const [dates, before, after] = MOVING[key];
+    return dates.some((md, i) => { const start = dayNum(`${2027 + i}-${md}`); return n >= start - before && n <= start + after; });
+  }
+
+  // Achievements, worked out from the entries each time. Only finished shifts and overtime count.
   function achievements(data, nowMin) {
     const t = Math.floor(nowMin / 1440), s = data.settings, set = !!(s.startDate && s.salary > 0), first = firstDay(s);
-    const worked = new Set(), bh = {};
+    const worked = new Set(), onLeave = new Set();
     let shifts = 0, weekends = 0, leaveDays = 0, partial = 0, run = 0, bestRun = 0, hol = {}, mostLeave = 0;
     const holidayYear = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() - (d.getUTCMonth() < s.holidayMonth - 1 ? 1 : 0); };
     if (set) for (let n = first; n <= t; n++) {
@@ -194,6 +220,7 @@
       if (n >= t) continue;
       if (sh.leave) {
         leaveDays++;
+        onLeave.add(n);
         if (sh.worked.length) partial++;
         const y = holidayYear(n);
         hol[y] = (hol[y] || 0) + sh.leave.hours; mostLeave = Math.max(mostLeave, hol[y]);
@@ -211,7 +238,7 @@
     const list = [], add = (group, icon, name, how, have, need) =>
       list.push({ group, icon, name, how, have: Math.min(have, need), need, got: have >= need });
     const tiers = (group, have, rows) => rows.forEach(([need, icon, name, how]) => add(group, icon, name, how, have, need));
-    const G = { sh: 'Shifts', bh: 'Bank holidays', fe: 'Special days', mo: 'Around the year', ot: 'Overtime', pay: 'Earnings', ty: 'Overtime types', lv: 'Time off', ms: 'Milestones' };
+    const G = { sh: 'Shifts', bh: 'Bank holidays', fe: 'Special days', mo: 'Around the year', ot: 'Overtime', pay: 'Earnings', ty: 'Overtime types', lv: 'Time off', ms: 'Milestones', wd: 'World celebrations' };
 
     tiers(G.sh, shifts, [[1, '👟', 'First Shift', 'Complete your first shift'], [50, '🌙', 'Night Owl', 'Complete 50 shifts'], [100, '💯', 'Centurion', 'Complete 100 shifts'],
       [200, '🦉', 'Wise Owl', 'Complete 200 shifts'], [300, '🌌', 'Stargazer', 'Complete 300 shifts'], [500, '🛡️', 'Veteran', 'Complete 500 shifts'], [1000, '👑', 'Legend', 'Complete 1,000 shifts']]);
@@ -269,11 +296,47 @@
     const age = set ? Math.max(0, t - first) : 0;
     add(G.ms, '💾', 'Safe and Sound', 'Save a backup', data.backup ? 1 : 0, 1);
     tiers(G.ms, age, [[30, '🌱', 'Settling In', '30 days since your start date'], [182, '🌿', 'Half a Year', '6 months since your start date'], [365, '🎂', 'One Year In', 'A year since your start date'], [730, '🌳', 'Deep Roots', 'Two years since your start date']]);
+
+    // World celebrations unlock whether you worked that day or booked it off to celebrate.
+    const marked = [...new Set([...worked, ...onLeave])];
+    const moving = key => marked.some(n => isMoving(key, n)) ? 1 : 0;
+    const fixed = (m, d) => marked.some(n => { const x = new Date(n * 864e5); return x.getUTCMonth() + 1 === m && x.getUTCDate() === d; }) ? 1 : 0;
+    const world = (icon, name, what, have) => add(G.wd, icon, name, what, have, 1);
+    world('🧧', 'Lunar New Year', 'Lunar New Year', moving('lunarNewYear'));
+    world('🥮', 'Mooncake', 'Mid-Autumn Festival', moving('midAutumn'));
+    world('🎨', 'Colour Burst', 'Holi', moving('holi'));
+    world('🌾', 'Harvest Joy', 'Vaisakhi (14 April)', fixed(4, 14));
+    world('🪔', 'Festival of Lights', 'Diwali', moving('diwali'));
+    world('🪷', 'Lotus', 'Vesak', moving('vesak'));
+    world('🌷', 'New Day', 'Nowruz (20 March)', fixed(3, 20));
+    world('🌙', 'Ramadan', 'A day in Ramadan', moving('ramadan'));
+    world('✨', 'Eid Mubarak', 'Eid al-Fitr', moving('eidFitr'));
+    world('🐑', 'Feast of Sacrifice', 'Eid al-Adha', moving('eidAdha'));
+    world('🍷', 'Freedom Seder', 'Passover', moving('passover'));
+    world('🍯', 'Sweet New Year', 'Rosh Hashanah', moving('roshHashanah'));
+    world('🕊️', 'Reflection', 'Yom Kippur', moving('yomKippur'));
+    world('🕎', 'Eight Nights', 'Hanukkah', moving('hanukkah'));
+    world('⛪', 'Orthodox Christmas', '7 January', fixed(1, 7));
+    world('🥚', 'Orthodox Easter', 'Orthodox Easter Sunday', marked.some(n => n === orthodoxEaster(new Date(n * 864e5).getUTCFullYear())) ? 1 : 0);
+    world('💦', 'Splash', 'Songkran (13 April)', fixed(4, 13));
+    world('🌼', 'Daffodil', "St David's Day (1 March)", fixed(3, 1));
+    world('🏴', 'Saltire', "St Andrew's Day (30 November)", fixed(11, 30));
+    world('🦃', 'Give Thanks', 'US Thanksgiving', marked.some(n => { const x = new Date(n * 864e5); return x.getUTCMonth() === 10 && x.getUTCDay() === 4 && x.getUTCDate() >= 22 && x.getUTCDate() <= 28; }) ? 1 : 0);
+    world('✊', 'Juneteenth', '19 June', fixed(6, 19));
+    world('💀', 'Remember Me', 'Day of the Dead (2 November)', fixed(11, 2));
+    world('🌮', 'Fiesta', 'Cinco de Mayo (5 May)', fixed(5, 5));
+    world('🌍', 'Africa Day', '25 May', fixed(5, 25));
+    world('🚢', 'Windrush', 'Windrush Day (22 June)', fixed(6, 22));
+    world('🪁', 'Jai Hind', 'Indian Independence Day (15 August)', fixed(8, 15));
+    world('⭐', 'Green and White', 'Pakistan Independence Day (14 August)', fixed(8, 14));
+    world('🦅', 'Naija', 'Nigerian Independence Day (1 October)', fixed(10, 1));
+    world('🕯️', 'Niepodległość', 'Polish Independence Day (11 November)', fixed(11, 11));
+    world('💜', 'Her Day', "International Women's Day (8 March)", fixed(3, 8));
     return list;
   }
 
   function hourlyRate(s) { return s.salary > 0 && s.weeklyHours > 0 ? s.salary / (s.weeklyHours * 52) : 0; }
 
-  const api = { easter, bankHolidays, achievements, FIRST_DATE, firstDay, TYPES, RATES, SHIFTS, WEEKS, dayNum, isoOf, weekStart, hhmm, isRostered, shiftOn, otSpan, otPaidMins, otPay, violations, newViolations, totals, hourlyRate };
+  const api = { orthodoxEaster, isMoving, easter, bankHolidays, achievements, FIRST_DATE, firstDay, TYPES, RATES, SHIFTS, WEEKS, dayNum, isoOf, weekStart, hhmm, isRostered, shiftOn, otSpan, otPaidMins, otPay, violations, newViolations, totals, hourlyRate };
   if (typeof module !== 'undefined') module.exports = api; else root.OT = api;
 })(this);
