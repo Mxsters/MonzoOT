@@ -60,12 +60,15 @@ dialog::backdrop{background:rgba(10,15,30,.6)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:8px 2px;border-bottom:1px solid #eee;text-align:right}
 td:first-child,th:first-child{text-align:left}
-.fc{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-radius:12px;padding:7px 12px;margin-bottom:5px;min-height:46px;background:var(--night);color:#fff}
+.fcwrap{display:flex;flex-direction:column;gap:3px}
+.fchead{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 8px;font-size:12px;font-weight:600;padding:0 2px 2px}
+.fc{flex:1 1 0;min-height:24px;display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:8px;padding:0 10px;background:var(--night);color:#fff;font-size:12px;line-height:1.2;white-space:nowrap;overflow:hidden}
 .fc.off{background:var(--coral);color:var(--navy)}
-.fc.today{outline:3px solid var(--navy)}
-.fc .d{width:84px;flex-shrink:0;font-weight:700;font-size:14px}
-.fc .s{flex:1;font-size:13px}
-.tag{display:inline-block;border-radius:7px;padding:1px 7px;margin:2px 4px 0 0;background:#FFF4CC;color:var(--navy);font-weight:600}
+.fc.today{box-shadow:inset 0 0 0 2px #fff}
+.fc.off.today{box-shadow:inset 0 0 0 2px var(--navy)}
+.fc .d{width:72px;flex-shrink:0;font-weight:700}
+.fc .s{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;border-radius:5px;padding:0 5px;margin-left:5px;background:#FFF4CC;color:var(--navy);font-weight:600}
 .tag.al{background:#DDF3E4}
 .big{font-size:24px;font-weight:800}
 .pill{display:inline-block;font-size:11px;background:#FFE3A3;border-radius:8px;padding:1px 6px;margin-left:4px}
@@ -140,9 +143,11 @@ function header() {
 
 function render() {
   header();
-  $('nav').innerHTML = [['setup', '⚙️', 'Setup'], ['schedule', '📅', 'Schedule'], ['forecast', '🔭', 'Forecast'], ['earnings', '💷', 'Earnings'], ['holiday', '🌴', 'Holiday']]
+  $('nav').innerHTML = [['setup', '⚙️', 'Setup'], ['forecast', '🔭', 'Forecast'], ['schedule', '📅', 'Schedule'], ['earnings', '💷', 'Earnings'], ['holiday', '🌴', 'Holiday']]
     .map(([k, i, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}"><span>${i}</span>${l}</button>`).join('');
   $('nav').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); if (tab === 'schedule') jumpToday(); });
+  document.body.style.paddingBottom = tab === 'forecast' ? '0' : '';
+  $('main').style.padding = tab === 'forecast' ? '8px 12px' : '';
   ({ setup, schedule, forecast, earnings, holiday })[tab]();
 }
 
@@ -288,25 +293,34 @@ function forecast() {
     if (sh) {
       line = sh.worked.length ? sh.worked.map(w => `${OT.hhmm(w[0])}–${OT.hhmm(w[1])}`).join(', ') : 'Annual leave';
       if (sh.worked.length) shifts++;
-      if (sh.leave) { leaveHrs += sh.leave.hours; tags += `<span class="tag al">🌴 ${OT.hhmm(sh.leave.from)}–${OT.hhmm(sh.leave.to)}</span>`; }
+      if (sh.leave) { leaveHrs += sh.leave.hours; tags += `<span class="tag al">🌴 ${num(sh.leave.hours)}h</span>`; }
     }
-    ots.forEach(o => {
-      otHrs += OT.otPaidMins(o) / 60; pay += OT.otPay(o);
-      tags += `<span class="tag">OT ${OT.hhmm(o.start)}–${OT.hhmm(o.end)} x${o.rate}</span>`;
-    });
+    let dayOt = 0;
+    ots.forEach(o => { dayOt += OT.otPaidMins(o) / 60; pay += OT.otPay(o); });
+    otHrs += dayOt;
+    if (ots.length) tags += `<span class="tag">${ots.length === 1 ? `OT ${OT.hhmm(ots[0].start)}–${OT.hhmm(ots[0].end)}` : `OT ×${ots.length} · ${num(dayOt)}h`}</span>`;
     const warn = ots.length && bad.some(v => v.days.includes(n)) ? ' ⚠️' : '';
-    rows += `<button class="fc ${sh ? '' : 'off'} ${n === t ? 'today' : ''}" data-day="${n}"><span class="d">${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</span><span class="s">${line}${warn}${tags ? '<br>' + tags : ''}</span><span aria-hidden="true">›</span></button>`;
+    rows += `<button class="fc ${sh ? '' : 'off'} ${n === t ? 'today' : ''}" data-day="${n}"><span class="d">${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</span><span class="s">${warn}${line}${tags}</span><span aria-hidden="true">›</span></button>`;
   }
-  $('main').innerHTML = `<div class="card"><h2>${a > t ? 'Your first 14 days' : 'Next 14 days'}</h2>
-    <div class="muted">${fmt(a, { day: 'numeric', month: 'short' })} – ${fmt(a + 13, { day: 'numeric', month: 'short', year: 'numeric' })}. Tap a day to edit it.</div>
-    <table><tr><td>Shifts</td><td>${shifts}</td></tr><tr><td>Annual leave hours</td><td>${num(leaveHrs)}</td></tr>
-    <tr><td>OT hours</td><td>${num(otHrs)}</td></tr><tr><td>OT pay (Gross)</td><td>${money(pay)}</td></tr></table></div>${rows}`;
+  $('main').innerHTML = `<div class="fcwrap"><div class="fchead"><span>${a > t ? 'First' : 'Next'} 14 days · ${shifts} shifts</span>
+    <span>🌴 ${num(leaveHrs)}h · OT ${num(otHrs)}h · ${money(pay)} Gross</span></div>${rows}</div>`;
+  fitForecast();
   $('main').querySelectorAll('[data-day]').forEach(x => x.onclick = () => {
     const n = +x.dataset.day;
     view = ym(n); tab = 'schedule'; render();
     document.querySelector(`.day[data-date="${OT.isoOf(n)}"]`).scrollIntoView({ block: 'center' });
   });
 }
+
+// Size the list to the space between the header and the tab bar.
+function fitForecast() {
+  const el = document.querySelector('.fcwrap');
+  if (!el) return;
+  window.scrollTo(0, 0);
+  const space = window.innerHeight - document.querySelector('header').offsetHeight - $('nav').offsetHeight - 16;
+  el.style.height = space + 'px';
+}
+window.addEventListener('resize', fitForecast);
 
 /* ---------- Earnings ---------- */
 function periodRange(kind, y) {
