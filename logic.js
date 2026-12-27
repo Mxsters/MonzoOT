@@ -3,6 +3,7 @@
   const TYPES = ['APP Fraud', 'Protect L10', 'Account Takeovers', 'Card Fraud', 'Risk Beneficiary'];
   const RATES = [1, 1.5, 2, 3];
   const SHIFTS = { 1: { start: 1020, end: 1530 }, 2: { start: 1260, end: 1770 } }; // minutes from 00:00 of shift date
+  const FIRST_DATE = '2027-01-01'; // nothing is tracked before this
   const MAX_WEEK = 16 * 60, MIN_GAP = 11 * 60, MAX_RUN = 6;
   // Week shapes, Monday first. Each rotation is the same cycle starting at a different week.
   const WEEKS = [[1,1,1,1,1,0,0], [1,1,1,1,1,0,0], [1,1,1,0,1,1,1], [1,0,1,1,1,0,0]];
@@ -50,8 +51,12 @@
     return out;
   }
 
+  // First day shown and counted: the schedule start date, never earlier than FIRST_DATE.
+  const firstDay = s => dayNum(s.startDate > FIRST_DATE ? s.startDate : FIRST_DATE);
+  const liveOt = data => data.ot.filter(o => dayNum(o.date) >= firstDay(data.settings));
+
   function violations(data) {
-    const out = [], ots = data.ot.slice().sort((a, b) => otSpan(a)[0] - otSpan(b)[0]);
+    const out = [], ots = liveOt(data).sort((a, b) => otSpan(a)[0] - otSpan(b)[0]);
     const add = (key, rule, msg, days) => out.push({ key, rule, msg, days });
     const fmtDay = n => new Date(n * 864e5).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -139,7 +144,7 @@
   // Totals for days a..b inclusive.
   function totals(data, a, b) {
     let otMins = 0, pay = 0, rostered = 0;
-    data.ot.forEach(o => otByDay(o).forEach(x => { if (x.n >= a && x.n <= b) { otMins += x.mins; pay += x.pay; } }));
+    liveOt(data).forEach(o => otByDay(o).forEach(x => { if (x.n >= a && x.n <= b) { otMins += x.mins; pay += x.pay; } }));
     for (let n = a; n <= b; n++) {
       const sh = shiftOn(data, n);
       if (sh) rostered += Math.max(0, data.settings.shiftHours - (sh.leave ? sh.leave.hours : 0));
@@ -149,6 +154,6 @@
 
   function hourlyRate(s) { return s.salary > 0 && s.weeklyHours > 0 ? s.salary / (s.weeklyHours * 52) : 0; }
 
-  const api = { TYPES, RATES, SHIFTS, WEEKS, dayNum, isoOf, weekStart, hhmm, isRostered, shiftOn, otSpan, otPaidMins, otPay, violations, newViolations, totals, hourlyRate };
+  const api = { FIRST_DATE, firstDay, TYPES, RATES, SHIFTS, WEEKS, dayNum, isoOf, weekStart, hhmm, isRostered, shiftOn, otSpan, otPaidMins, otPay, violations, newViolations, totals, hourlyRate };
   if (typeof module !== 'undefined') module.exports = api; else root.OT = api;
 })(this);
