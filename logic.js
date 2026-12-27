@@ -152,8 +152,128 @@
     return { otHours: otMins / 60, pay, workedHours: rostered + otMins / 60 };
   }
 
+  // England and Wales bank holidays, worked out for any year (one-off extra holidays are not predicted).
+  function easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+      g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+      l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31);
+    return Date.UTC(y, mo - 1, ((h + l - 7 * m + 114) % 31) + 1) / 864e5;
+  }
+  function bankHolidays(y) {
+    const day = (m, d) => Date.UTC(y, m - 1, d) / 864e5, dow = n => (n + 4) % 7; // 0 = Sunday
+    const weekday = n => { while (dow(n) === 0 || dow(n) === 6) n++; return n; };
+    const firstMon = m => { let n = day(m, 1); while (dow(n) !== 1) n++; return n; };
+    const lastMon = m => { let n = day(m + 1, 1) - 1; while (dow(n) !== 1) n--; return n; };
+    const xmas = weekday(day(12, 25));
+    let boxing = weekday(day(12, 26));
+    if (boxing === xmas) boxing = weekday(boxing + 1);
+    // If 25 Dec is a Sunday, Boxing Day keeps Monday 26 and Christmas moves to Tuesday 27.
+    const sunday = dow(day(12, 25)) === 0;
+    const out = {};
+    out[weekday(day(1, 1))] = "New Year's Day";
+    out[easter(y) - 2] = 'Good Friday';
+    out[easter(y) + 1] = 'Easter Monday';
+    out[firstMon(5)] = 'Early May';
+    out[lastMon(5)] = 'Spring';
+    out[lastMon(8)] = 'Summer';
+    out[sunday ? day(12, 27) : xmas] = 'Christmas Day';
+    out[sunday ? day(12, 26) : boxing] = 'Boxing Day';
+    return out;
+  }
+
+  // 100 achievements, worked out from the entries each time. Only finished shifts and overtime count.
+  function achievements(data, nowMin) {
+    const t = Math.floor(nowMin / 1440), s = data.settings, set = !!(s.startDate && s.salary > 0), first = firstDay(s);
+    const worked = new Set(), bh = {};
+    let shifts = 0, weekends = 0, leaveDays = 0, partial = 0, run = 0, bestRun = 0, hol = {}, mostLeave = 0;
+    const holidayYear = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() - (d.getUTCMonth() < s.holidayMonth - 1 ? 1 : 0); };
+    if (set) for (let n = first; n <= t; n++) {
+      const sh = shiftOn(data, n);
+      if (!sh) continue;
+      if (sh.worked.length && sh.end <= nowMin) { shifts++; worked.add(n); if (n - weekStart(n) > 4) weekends++; }
+      if (n >= t) continue;
+      if (sh.leave) {
+        leaveDays++;
+        if (sh.worked.length) partial++;
+        const y = holidayYear(n);
+        hol[y] = (hol[y] || 0) + sh.leave.hours; mostLeave = Math.max(mostLeave, hol[y]);
+      }
+      run = sh.leave && !sh.worked.length ? run + 1 : 0; bestRun = Math.max(bestRun, run);
+    }
+    const done = set ? liveOt(data).filter(o => otSpan(o)[1] <= nowMin) : [];
+    done.forEach(o => worked.add(dayNum(o.date)));
+    const hours = done.reduce((x, o) => x + otPaidMins(o) / 60, 0), pay = done.reduce((x, o) => x + otPay(o), 0);
+    const holidaysFor = n => bankHolidays(new Date(n * 864e5).getUTCFullYear())[n];
+    const dates = [...worked].map(n => { const d = new Date(n * 864e5); return { n, y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay(), bh: holidaysFor(n) }; });
+    const any = f => dates.some(f) ? 1 : 0, on = (m, d) => any(x => x.m === m && x.d === d), named = name => any(x => x.bh === name);
+    const bhDays = dates.filter(x => x.bh).length;
+
+    const list = [], add = (group, icon, name, how, have, need) =>
+      list.push({ group, icon, name, how, have: Math.min(have, need), need, got: have >= need });
+    const tiers = (group, have, rows) => rows.forEach(([need, icon, name, how]) => add(group, icon, name, how, have, need));
+    const G = { sh: 'Shifts', bh: 'Bank holidays', fe: 'Special days', mo: 'Around the year', ot: 'Overtime', pay: 'Earnings', ty: 'Overtime types', lv: 'Time off', ms: 'Milestones' };
+
+    tiers(G.sh, shifts, [[1, '👟', 'First Shift', 'Complete your first shift'], [50, '🌙', 'Night Owl', 'Complete 50 shifts'], [100, '💯', 'Centurion', 'Complete 100 shifts'],
+      [200, '🦉', 'Wise Owl', 'Complete 200 shifts'], [300, '🌌', 'Stargazer', 'Complete 300 shifts'], [500, '🛡️', 'Veteran', 'Complete 500 shifts'], [1000, '👑', 'Legend', 'Complete 1,000 shifts']]);
+    tiers(G.sh, weekends, [[1, '🛋️', 'Weekender', 'Work a weekend shift'], [10, '📆', 'Weekend Regular', 'Work 10 weekend shifts'], [25, '🎡', 'Weekend Hero', 'Work 25 weekend shifts']]);
+
+    tiers(G.bh, bhDays, [[1, '🏦', 'Bank On Me', 'Work your first bank holiday'], [3, '🥉', 'Holiday Cover', 'Work 3 bank holidays'], [5, '🥈', 'Holiday Regular', 'Work 5 bank holidays'], [10, '🥇', 'Holiday Hero', 'Work 10 bank holidays']]);
+    add(G.bh, '🎆', 'Fresh Start', "Work New Year's Day", on(1, 1), 1);
+    add(G.bh, '✝️', 'Good Friday', 'Work Good Friday', named('Good Friday'), 1);
+    add(G.bh, '🐣', 'Egg Hunter', 'Work Easter Monday', named('Easter Monday'), 1);
+    add(G.bh, '🌷', 'May Day', 'Work the early May bank holiday', named('Early May'), 1);
+    add(G.bh, '🐝', 'Spring Forward', 'Work the spring bank holiday', named('Spring'), 1);
+    add(G.bh, '🍦', 'Summer Shift', 'Work the August bank holiday', named('Summer'), 1);
+    add(G.bh, '🎄', 'Christmas Cracker', 'Work Christmas Day', on(12, 25), 1);
+    add(G.bh, '🥊', 'Boxing Clever', 'Work Boxing Day', on(12, 26), 1);
+    add(G.bh, '💎', 'Premium Day', 'Do overtime on a bank holiday', done.some(o => holidaysFor(dayNum(o.date))) ? 1 : 0, 1);
+
+    add(G.fe, '🎅', "Santa's Helper", 'Work Christmas Eve', on(12, 24), 1);
+    add(G.fe, '🥂', 'Auld Lang Syne', "Work New Year's Eve", on(12, 31), 1);
+    add(G.fe, '💘', 'Valentine', "Work Valentine's Day", on(2, 14), 1);
+    add(G.fe, '🥞', 'Flipping Good', 'Work Pancake Day', any(x => x.n === easter(x.y) - 47), 1);
+    add(G.fe, '☘️', 'Lucky Shift', "Work St Patrick's Day", on(3, 17), 1);
+    add(G.fe, '🐉', 'Dragon Slayer', "Work St George's Day", on(4, 23), 1);
+    add(G.fe, '🐰', 'Easter Bunny', 'Work Easter Sunday', any(x => x.n === easter(x.y)), 1);
+    add(G.fe, '🎃', 'Spooky Shift', 'Work Halloween', on(10, 31), 1);
+    add(G.fe, '🎇', 'Sparkler', 'Work Bonfire Night', on(11, 5), 1);
+    add(G.fe, '🐸', 'Leap of Faith', 'Work on 29 February', on(2, 29), 1);
+    add(G.fe, '🐈‍⬛', 'Unlucky for Some', 'Work a Friday the 13th', any(x => x.d === 13 && x.dow === 5), 1);
+    add(G.fe, '🌞', 'Longest Day', 'Work on 21 June', on(6, 21), 1);
+
+    ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].forEach((name, i) =>
+      add(G.mo, ['❄️', '❤️', '🌱', '🌧️', '🌸', '☀️', '🏝️', '🌻', '🍂', '🍁', '🧣', '⛄'][i], name, `Work in ${name}`, any(x => x.m === i + 1), 1));
+
+    tiers(G.ot, done.length, [[1, '⏱️', 'Extra Mile', 'Complete your first overtime'], [5, '✋', 'High Five', 'Complete 5 overtime entries'], [10, '🎳', 'Ten Pin', 'Complete 10 overtime entries'],
+      [25, '🧱', 'Building Up', 'Complete 25 overtime entries'], [50, '⚙️', 'Well Oiled', 'Complete 50 overtime entries'], [75, '🚂', 'Full Steam', 'Complete 75 overtime entries'], [100, '🏔️', 'Summit', 'Complete 100 overtime entries']]);
+    tiers(G.ot, hours, [[10, '🔟', 'Double Digits', '10 overtime hours'], [25, '🕰️', 'Clocking Up', '25 overtime hours'], [50, '🚀', 'Half Century', '50 overtime hours'], [100, '🎯', 'Ton Up', '100 overtime hours'],
+      [150, '🧗', 'Climber', '150 overtime hours'], [200, '🛰️', 'In Orbit', '200 overtime hours'], [300, '🪐', 'Out There', '300 overtime hours'], [500, '🌠', 'Stellar', '500 overtime hours']]);
+
+    tiers(G.pay, pay, [[100, '🪙', 'First Hundred', '£100'], [250, '🛍️', 'Treat Yourself', '£250'], [500, '💷', 'Pocket Money', '£500'], [1000, '💵', 'Grand', '£1,000'], [2000, '💰', 'Nest Egg', '£2,000'],
+      [3000, '✈️', 'Holiday Fund', '£3,000'], [5000, '🏦', 'High Five K', '£5,000'], [7500, '🚗', 'New Wheels', '£7,500'], [10000, '🏡', 'Deposit Builder', '£10,000']].map(r => [r[0], r[1], r[2], `${r[3]} overtime (Gross)`]));
+
+    const icons = ['🎣', '🔒', '🕵️', '💳', '⚖️'], firsts = ['Gone Phishing', 'Gatekeeper', 'Detective', 'Card Shark', 'Risk Taker'];
+    const count = type => done.filter(o => o.type === type).length;
+    TYPES.forEach((type, i) => add(G.ty, icons[i], firsts[i], `Do ${type} overtime`, count(type), 1));
+    TYPES.forEach((type, i) => add(G.ty, '🎓', `${type} Pro`, `10 ${type} overtime entries`, count(type), 10));
+    add(G.ty, '🧩', 'All-Rounder', 'Work all 5 overtime types', TYPES.filter(count).length, TYPES.length);
+    [[1, '🥄', 'Steady Rate'], [1.5, '📈', 'Time and a Half'], [2, '✌️', 'Double Time'], [3, '🔥', 'Triple Threat']].forEach(([r, icon, name]) =>
+      add(G.ty, icon, name, `Do overtime at x${r}`, done.some(o => o.rate === r) ? 1 : 0, 1));
+
+    tiers(G.lv, leaveDays, [[1, '🌴', 'Out of Office', 'Take your first annual leave'], [5, '🧳', 'Packed Bags', 'Take leave on 5 shifts'], [10, '🏕️', 'Explorer', 'Take leave on 10 shifts'],
+      [20, '🗺️', 'Globetrotter', 'Take leave on 20 shifts'], [30, '😎', 'Professional Relaxer', 'Take leave on 30 shifts']]);
+    tiers(G.lv, bestRun, [[5, '🏖️', 'Proper Break', 'Take 5 shifts off in a row'], [10, '🛳️', 'Long Haul', 'Take 10 shifts off in a row']]);
+    add(G.lv, '🌅', 'Half and Half', 'Take leave for part of a shift', partial, 1);
+    add(G.lv, '🎉', 'Not a Drop Wasted', 'Use your whole holiday allowance in a year', s.holidayHours > 0 && mostLeave >= s.holidayHours ? 1 : 0, 1);
+
+    const age = set ? Math.max(0, t - first) : 0;
+    add(G.ms, '💾', 'Safe and Sound', 'Save a backup', data.backup ? 1 : 0, 1);
+    tiers(G.ms, age, [[30, '🌱', 'Settling In', '30 days since your start date'], [182, '🌿', 'Half a Year', '6 months since your start date'], [365, '🎂', 'One Year In', 'A year since your start date'], [730, '🌳', 'Deep Roots', 'Two years since your start date']]);
+    return list;
+  }
+
   function hourlyRate(s) { return s.salary > 0 && s.weeklyHours > 0 ? s.salary / (s.weeklyHours * 52) : 0; }
 
-  const api = { FIRST_DATE, firstDay, TYPES, RATES, SHIFTS, WEEKS, dayNum, isoOf, weekStart, hhmm, isRostered, shiftOn, otSpan, otPaidMins, otPay, violations, newViolations, totals, hourlyRate };
+  const api = { easter, bankHolidays, achievements, FIRST_DATE, firstDay, TYPES, RATES, SHIFTS, WEEKS, dayNum, isoOf, weekStart, hhmm, isRostered, shiftOn, otSpan, otPaidMins, otPay, violations, newViolations, totals, hourlyRate };
   if (typeof module !== 'undefined') module.exports = api; else root.OT = api;
 })(this);
