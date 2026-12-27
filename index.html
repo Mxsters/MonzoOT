@@ -90,7 +90,7 @@ td:first-child,th:first-child{text-align:left}
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog>
 <!-- Raise this number whenever logic.js changes, here and in sw.js -->
-<script src="logic.js?v=2"></script>
+<script src="logic.js?v=3"></script>
 <script>
 const KEY = 'ot-tracker-v1';
 const DEFAULTS = { salary: 0, weeklyHours: 37.5, startDate: '', pattern: 1, rotation: 1, shiftHours: 7.5, holidayHours: 255, holidayMonth: 1, otLag: 1 };
@@ -472,7 +472,7 @@ function backupNudge() {
 function achievements() {
   const d = new Date(), list = OT.achievements(data, today() * 1440 + d.getHours() * 60 + d.getMinutes());
   const groups = [...new Set(list.map(a => a.group))], got = l => l.filter(a => a.got).length;
-  $('main').innerHTML = `<div class="card"><h2>Achievements</h2><div class="muted">${got(list)} of ${list.length} unlocked. Night shifts count on the date they start. Bank holidays are for England and Wales.</div></div>` +
+  $('main').innerHTML = `<div class="card"><h2>Achievements</h2><div class="muted">${got(list)} of ${list.length} unlocked. Night shifts count on the date they start. Bank holidays are for England and Wales. World celebrations unlock whether you work the day or book it off.</div></div>` +
     groups.map(g => { const l = list.filter(a => a.group === g); return `<h3 class="grp">${g} <span class="muted">${got(l)} / ${l.length}</span></h3>
       <div class="badges">${l.map(a => `<div class="badge ${a.got ? '' : 'locked'}"><div class="i">${a.icon}</div><b>${a.name}</b><div class="how">${a.how}</div><div class="how">${a.got ? '✅' : `🔒 ${Math.floor(a.have)} / ${a.need}`}</div></div>`).join('')}</div>`; }).join('');
 }

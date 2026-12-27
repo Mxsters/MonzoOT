@@ -1,6 +1,6 @@
 // Network first so updates arrive; cached copy when offline.
-const CACHE = 'ot-tracker-v2';
-const FILES = ['./', 'index.html', 'logic.js?v=2', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'ot-tracker-v3';
+const FILES = ['./', 'index.html', 'logic.js?v=3', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); self.skipWaiting(); });
 // Remove this app's older caches only; other apps on the same site keep theirs.
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
