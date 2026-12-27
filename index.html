@@ -89,7 +89,8 @@ td:first-child,th:first-child{text-align:left}
 <main id="main"></main>
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog>
-<script src="logic.js"></script>
+<!-- Raise this number whenever logic.js changes, here and in sw.js -->
+<script src="logic.js?v=2"></script>
 <script>
 const KEY = 'ot-tracker-v1';
 const DEFAULTS = { salary: 0, weeklyHours: 37.5, startDate: '', pattern: 1, rotation: 1, shiftHours: 7.5, holidayHours: 255, holidayMonth: 1, otLag: 1 };
