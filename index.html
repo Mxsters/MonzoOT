@@ -29,11 +29,11 @@ label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
 .card h2{margin:0 0 6px;font-size:17px}
 .muted{color:var(--muted);font-size:13px}
 .btn{border:0;border-radius:10px;padding:10px 14px;background:var(--navy);color:#fff;font-weight:600;min-height:42px}
+.btn:disabled{opacity:.3}
 .btn.coral{background:var(--coral);color:var(--navy)}.btn.ghost{background:#E9E7E4;color:var(--navy)}
 .monthbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .day{border-radius:14px;padding:10px 12px;margin-bottom:8px;color:#fff;background:var(--night)}
 .day.off{background:var(--coral);color:var(--navy)}
-.day.none{background:#D9D7D4;color:var(--navy)}
 .day.today{outline:3px solid var(--navy)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .date{font-weight:700}.sub{font-size:13px;opacity:.95}
@@ -89,7 +89,7 @@ function clean(raw) {
   if (!raw || typeof raw !== 'object') return d;
   const s = raw.settings || {}, isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   for (const k in DEFAULTS) if (k !== 'startDate' && Number.isFinite(+s[k]) && s[k] !== undefined) d.settings[k] = +s[k];
-  if (isDate(s.startDate)) d.settings.startDate = s.startDate;
+  if (isDate(s.startDate) && s.startDate >= OT.FIRST_DATE) d.settings.startDate = s.startDate;
   if (![1, 2].includes(d.settings.pattern)) d.settings.pattern = 1;
   if (![1, 2, 3, 4].includes(d.settings.rotation)) d.settings.rotation = 1;
   (Array.isArray(raw.ot) ? raw.ot : []).forEach(o => {
@@ -116,8 +116,14 @@ let tab = ready() ? 'schedule' : 'setup';
 let view = { y: now.getFullYear(), m: now.getMonth() };
 let yearView = 'cal';
 
+// Today, or the first tracked day if that is still in the future.
+const current = () => Math.max(today(), OT.firstDay(data.settings));
+const ym = n => { const d = new Date(n * 864e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; };
+const monthIndex = v => v.y * 12 + v.m;
+
 function header() {
-  const v = tab === 'schedule' ? view : { y: now.getFullYear(), m: now.getMonth() };
+  if (monthIndex(view) < monthIndex(ym(OT.firstDay(data.settings)))) view = ym(OT.firstDay(data.settings));
+  const v = tab === 'schedule' ? view : ym(current());
   const [a, b] = monthRange(v.y, v.m), t = OT.totals(data, a, b), name = fmt(a, { month: 'short', year: 'numeric' });
   $('hHoursLabel').textContent = 'OT hours · ' + name;
   $('hPayLabel').textContent = 'OT earned · Gross';
@@ -139,21 +145,21 @@ function jumpToday() { const el = document.querySelector('.day.today'); if (el) 
 function schedule() {
   if (!ready()) { $('main').innerHTML = '<div class="card"><h2>Set up first</h2><p>Add your salary and start date on the Setup tab to build your schedule.</p></div>'; return; }
   const [a, b] = monthRange(view.y, view.m), bad = OT.violations(data), t = today();
-  let h = `<div class="monthbar"><button class="btn ghost" data-go="-1" aria-label="Previous month">‹</button>
+  let h = `<div class="monthbar"><button class="btn ghost" data-go="-1" aria-label="Previous month" ${a <= OT.firstDay(data.settings) ? 'disabled' : ''}>‹</button>
     <b>${fmt(a, { month: 'long', year: 'numeric' })}</b>
     <button class="btn ghost" data-go="1" aria-label="Next month">›</button></div>`;
-  for (let n = a; n <= b; n++) {
+  for (let n = Math.max(a, OT.firstDay(data.settings)); n <= b; n++) {
     const iso = OT.isoOf(n), sh = OT.shiftOn(data, n), ots = data.ot.filter(o => o.date === iso).sort((x, y) => x.start - y.start);
-    const before = n < OT.dayNum(data.settings.startDate), lv = sh && sh.leave;
+    const lv = sh && sh.leave;
     const stray = !sh && data.leave[iso];
-    let line = before ? 'Before your start date' : 'Day off';
+    let line = 'Day off';
     if (sh) {
       line = `${OT.hhmm(sh.start)}–${OT.hhmm(sh.end)}`;
       if (lv) line = sh.worked.length
         ? 'Work ' + sh.worked.map(w => `${OT.hhmm(w[0])}–${OT.hhmm(w[1])}`).join(', ') + ` · 🌴 Leave ${OT.hhmm(lv.from)}–${OT.hhmm(lv.to)}`
         : '🌴 Annual leave (whole shift)';
     }
-    h += `<div class="day ${sh ? '' : before ? 'none' : 'off'} ${n === t ? 'today' : ''}" data-date="${iso}">
+    h += `<div class="day ${sh ? '' : 'off'} ${n === t ? 'today' : ''}" data-date="${iso}">
       <div class="top"><div><div class="date">${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="sub">${line}</div></div>
       <div class="acts"><button data-ot>+ OT</button>${sh ? '<button data-al aria-label="Annual leave">🌴</button>' : ''}${ots.length || data.leave[iso] ? '<button data-clear>Clear</button>' : ''}</div></div>`;
     if (sh && lv) {
@@ -269,32 +275,35 @@ function periodRange(kind, y) {
   return kind === 'cal' ? [Date.UTC(y, 0, 1) / 864e5, Date.UTC(y, 11, 31) / 864e5]
                         : [Date.UTC(y, 3, 6) / 864e5, Date.UTC(y + 1, 3, 5) / 864e5];
 }
-const fyStart = () => now.getFullYear() - (today() < Date.UTC(now.getFullYear(), 3, 6) / 864e5 ? 1 : 0);
-let calYear = now.getFullYear(), finYear = fyStart();
+const fyOf = n => { const { y } = ym(n); return n < Date.UTC(y, 3, 6) / 864e5 ? y - 1 : y; };
+let calYear = null, finYear = null;
 
 function earnings() {
-  const t = today();
+  const t = today(), first = OT.firstDay(data.settings);
+  const minYear = { cal: ym(first).y, fin: fyOf(first) };
+  calYear = Math.max(calYear === null ? ym(current()).y : calYear, minYear.cal);
+  finYear = Math.max(finYear === null ? fyOf(current()) : finYear, minYear.fin);
   const card = (kind, y, title) => {
-    const [a, b] = periodRange(kind, y), all = OT.totals(data, a, b), sofar = OT.totals(data, a, Math.min(b, t));
-    return `<div class="card"><div class="top"><button class="btn ghost" data-y="${kind}:-1" aria-label="Previous year">‹</button><h2>${title}</h2><button class="btn ghost" data-y="${kind}:1" aria-label="Next year">›</button></div>
+    const [from, b] = periodRange(kind, y), a = Math.max(from, first), all = OT.totals(data, a, b), sofar = OT.totals(data, a, Math.min(b, t));
+    return `<div class="card"><div class="top"><button class="btn ghost" data-y="${kind}:-1" aria-label="Previous year" ${y <= minYear[kind] ? 'disabled' : ''}>‹</button><h2>${title}</h2><button class="btn ghost" data-y="${kind}:1" aria-label="Next year">›</button></div>
       <div class="muted">${fmt(a, { day: 'numeric', month: 'short', year: 'numeric' })} – ${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
       <div class="big">${money(all.pay)} <span class="muted">OT, Gross</span></div>
       <table><tr><td>OT hours (including booked)</td><td>${num(all.otHours)}</td></tr>
       <tr><td>Total hours worked to today</td><td>${a > t ? 0 : num(sofar.workedHours)}</td></tr>
       <tr><td>Total hours by year end, as booked</td><td>${num(all.workedHours)}</td></tr></table></div>`;
   };
-  let h = card('cal', calYear, `Calendar year ${calYear}`) + card('fin', finYear, `Financial year ${finYear}/${String(finYear + 1).slice(2)}`);
+  let h = card('cal', calYear, `Calendar year ${calYear}`) + card('fin', finYear, `Financial year to April ${finYear + 1}`);
 
-  const y = yearView === 'cal' ? calYear : finYear, [a, b] = periodRange(yearView, y);
+  const y = yearView === 'cal' ? calYear : finYear, [from, b] = periodRange(yearView, y), a = Math.max(from, first);
   const base = data.settings.salary / 12;
   h += `<div class="card"><h2>Month by month</h2>
-    <div class="seg"><button data-v="cal" class="${yearView === 'cal' ? 'on' : ''}">Calendar ${calYear}</button><button data-v="fin" class="${yearView === 'fin' ? 'on' : ''}">Financial ${finYear}/${String(finYear + 1).slice(2)}</button></div>
+    <div class="seg"><button data-v="cal" class="${yearView === 'cal' ? 'on' : ''}">Calendar ${calYear}</button><button data-v="fin" class="${yearView === 'fin' ? 'on' : ''}">To April ${finYear + 1}</button></div>
     <table><tr><th>Month</th><th>OT hrs</th><th>OT Gross</th><th>Salary + OT</th></tr>`;
-  for (let m = new Date(a * 864e5).getUTCMonth(), i = 0; ; i++) {
-    const [s, e] = monthRange(y, m + i);
+  for (let i = 0; ; i++) {
+    const [s, e] = monthRange(ym(a).y, ym(a).m + i);
     if (s > b) break;
     const part = OT.totals(data, Math.max(a, s), Math.min(b, e)), whole = OT.totals(data, s, e);
-    const label = fmt(s, { month: 'short', year: '2-digit' }) + (s < a ? ' (from 6th)' : e > b ? ' (to 5th)' : '');
+    const label = fmt(s, { month: 'short', year: '2-digit' }) + (s < a ? ` (from ${fmt(a, { day: 'numeric' })})` : e > b ? ' (to 5th)' : '');
     h += `<tr><td>${label}</td><td>${num(part.otHours)}</td><td>${money(part.pay)}</td><td>${money(base + whole.pay)}${base + whole.pay > 4100 ? '<span class="pill">over £4,100</span>' : ''}</td></tr>`;
   }
   h += `</table></div>
@@ -309,15 +318,17 @@ function earnings() {
 /* ---------- Holiday ---------- */
 let holOffset = 0;
 function holiday() {
-  const s = data.settings, m = s.holidayMonth - 1, t = today();
-  const y = now.getFullYear() - (now.getMonth() < m ? 1 : 0) + holOffset;
-  const a = Date.UTC(y, m, 1) / 864e5, b = Date.UTC(y + 1, m, 1) / 864e5 - 1;
+  const s = data.settings, m = s.holidayMonth - 1, t = today(), first = OT.firstDay(s);
+  const yearOf = n => ym(n).y - (ym(n).m < m ? 1 : 0);
+  holOffset = Math.max(holOffset, yearOf(first) - yearOf(current()));
+  const y = yearOf(current()) + holOffset;
+  const a = Math.max(Date.UTC(y, m, 1) / 864e5, first), b = Date.UTC(y + 1, m, 1) / 864e5 - 1;
   const list = [];
   for (let n = a; n <= b; n++) { const sh = OT.shiftOn(data, n); if (sh && sh.leave) list.push(sh); }
   const sum = l => l.reduce((x, sh) => x + sh.leave.hours, 0);
   const past = list.filter(x => x.n < t).reverse(), coming = list.filter(x => x.n >= t), left = s.holidayHours - sum(list);
   const rows = l => l.length ? '<table>' + l.map(x => `<tr><td>${fmt(x.n, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</td><td>${OT.hhmm(x.leave.from)}–${OT.hhmm(x.leave.to)}</td><td>${num(x.leave.hours)} hrs</td></tr>`).join('') + '</table>' : '<p class="muted">Nothing here yet.</p>';
-  $('main').innerHTML = `<div class="card"><div class="top"><button class="btn ghost" data-h="-1" aria-label="Previous holiday year">‹</button><div class="muted">${fmt(a, { month: 'short', year: 'numeric' })} – ${fmt(b, { month: 'short', year: 'numeric' })}</div><button class="btn ghost" data-h="1" aria-label="Next holiday year">›</button></div>
+  $('main').innerHTML = `<div class="card"><div class="top"><button class="btn ghost" data-h="-1" aria-label="Previous holiday year" ${a <= first ? 'disabled' : ''}>‹</button><div class="muted">${fmt(a, { month: 'short', year: 'numeric' })} – ${fmt(b, { month: 'short', year: 'numeric' })}</div><button class="btn ghost" data-h="1" aria-label="Next holiday year">›</button></div>
     <div class="big">${num(left)} hrs left</div>
     <table><tr><td>Allowance</td><td>${num(s.holidayHours)}</td></tr><tr><td>Used</td><td>${num(sum(past))}</td></tr><tr><td>Booked (today onwards)</td><td>${num(sum(coming))}</td></tr></table>
     ${left < 0 ? '<div class="warn">You have booked more than your allowance.</div>' : ''}</div>
@@ -341,8 +352,8 @@ function setup() {
     <label for="weeklyHours">Contracted hours per week</label><input id="weeklyHours" type="number" inputmode="decimal" min="1" max="80" step="0.25" required value="${s.weeklyHours}">
     <p class="muted" id="hr"></p></div>
     <div class="card"><h2>Schedule</h2>
-    <label for="startDate">Schedule start date</label><input id="startDate" type="date" required value="${s.startDate}">
-    <p class="muted">The week containing this date is week 1 of your rotation.</p>
+    <label for="startDate">Schedule start date</label><input id="startDate" type="date" min="${OT.FIRST_DATE}" required value="${s.startDate}">
+    <p class="muted">1 January 2027 or later. Days before this date are hidden. The week containing it is week 1 of your rotation.</p>
     <label for="pattern">Shift pattern</label><select id="pattern"><option value="1" ${s.pattern === 1 ? 'selected' : ''}>Shift Pattern 1: 17:00 – 01:30</option><option value="2" ${s.pattern === 2 ? 'selected' : ''}>Shift Pattern 2: 21:00 – 05:30</option></select>
     <label for="shiftHours">Paid hours per shift</label><input id="shiftHours" type="number" inputmode="decimal" min="1" max="12" step="0.25" required value="${s.shiftHours}">
     <label>4 week rotation</label>${rots}</div>
