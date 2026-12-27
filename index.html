@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OT Tracker</title>
+<meta name="theme-color" content="#14233C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OT Tracker">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--navy:#14233C;--coral:#FF4F40;--night:#4B5262;--bg:#F4F2F0;--card:#fff;--muted:#6B7280}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--navy);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:640px;margin:auto}
+.stat{background:rgba(255,255,255,.1);border-radius:12px;padding:8px 12px}
+.stat small{display:block;opacity:.75;font-size:12px}.stat b{font-size:22px}
+main{max-width:640px;margin:auto;padding:12px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;background:none;padding:10px 0 12px;font-size:12px;color:var(--muted)}
+nav button span{display:block;font-size:20px}
+nav button.on{color:var(--coral);font-weight:700}
+button,input,select{font:inherit;color:inherit}
+input,select{width:100%;padding:10px;border:1px solid #ccd;border-radius:10px;background:#fff;font-size:16px;min-height:44px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 6px;font-size:17px}
+.muted{color:var(--muted);font-size:13px}
+.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--navy);color:#fff;font-weight:600;min-height:42px}
+.btn.coral{background:var(--coral);color:var(--navy)}.btn.ghost{background:#E9E7E4;color:var(--navy)}
+.monthbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.day{border-radius:14px;padding:10px 12px;margin-bottom:8px;color:#fff;background:var(--night)}
+.day.off{background:var(--coral);color:var(--navy)}
+.day.none{background:#D9D7D4;color:var(--navy)}
+.day.today{outline:3px solid var(--navy)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.date{font-weight:700}.sub{font-size:13px;opacity:.95}
+.acts{display:flex;gap:6px;flex-shrink:0}
+.acts button{border:0;border-radius:9px;background:#fff;color:var(--navy);padding:0 10px;min-height:40px;min-width:40px;font-weight:600;font-size:13px}
+.entry{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#FFF4CC;color:var(--navy);border-radius:9px;padding:6px 10px;margin-top:6px;font-size:13px}
+.entry.al{background:#DDF3E4}
+.entry button{border:0;background:none;font-size:18px;min-width:32px;min-height:32px}
+.bar{display:flex;height:8px;border-radius:5px;overflow:hidden;margin-top:8px}
+.bar i{display:block}.bar .w{background:#C9CFDB}.bar .l{background:#3DBE6C}
+.warn{background:#fff;color:#A30D00;border:2px solid #A30D00;border-radius:9px;padding:6px 10px;margin-top:6px;font-size:13px;font-weight:600}
+dialog{border:0;border-radius:18px;width:min(94vw,460px);padding:16px;color:var(--navy);max-height:90vh}
+dialog::backdrop{background:rgba(10,15,30,.6)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;border:1px solid #ccd;background:#fff;border-radius:10px;min-height:42px;padding:0 8px}
+.seg button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.rot{display:block;border:2px solid #ddd;border-radius:12px;padding:10px;margin-top:8px;font-weight:600}
+.rot.on{border-color:var(--coral)}
+.rot input{width:auto;min-height:0;margin-right:8px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}
+.grid i{font-style:normal;font-size:11px;text-align:center;border-radius:4px;padding:3px 0;background:var(--night);color:#fff}
+.grid i.o{background:var(--coral);color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 2px;border-bottom:1px solid #eee;text-align:right}
+td:first-child,th:first-child{text-align:left}
+.big{font-size:24px;font-weight:800}
+.pill{display:inline-block;font-size:11px;background:#FFE3A3;border-radius:8px;padding:1px 6px;margin-left:4px}
+</style>
+</head>
+<body>
+<header><div class="stats">
+  <div class="stat"><small id="hHoursLabel">OT hours</small><b id="hHours">0</b></div>
+  <div class="stat"><small id="hPayLabel">OT earned (Gross)</small><b id="hPay">£0.00</b></div>
+</div></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+<script src="logic.js"></script>
+<script>
+const KEY = 'ot-tracker-v1';
+const DEFAULTS = { salary: 0, weeklyHours: 37.5, startDate: '', pattern: 1, rotation: 1, shiftHours: 7.5, holidayHours: 255, holidayMonth: 1 };
+const $ = id => document.getElementById(id);
+const money = v => '£' + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = v => String(+v.toFixed(2));
+const fmt = (n, o) => new Date(n * 864e5).toLocaleDateString('en-GB', Object.assign({ timeZone: 'UTC' }, o));
+const today = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+const monthRange = (y, m) => [Date.UTC(y, m, 1) / 864e5, Date.UTC(y, m + 1, 1) / 864e5 - 1];
+
+// Only accept well-formed saved or imported data.
+function clean(raw) {
+  const d = { settings: Object.assign({}, DEFAULTS), ot: [], leave: {} };
+  if (!raw || typeof raw !== 'object') return d;
+  const s = raw.settings || {}, isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  for (const k in DEFAULTS) if (k !== 'startDate' && Number.isFinite(+s[k]) && s[k] !== undefined) d.settings[k] = +s[k];
+  if (isDate(s.startDate)) d.settings.startDate = s.startDate;
+  if (![1, 2].includes(d.settings.pattern)) d.settings.pattern = 1;
+  if (![1, 2, 3, 4].includes(d.settings.rotation)) d.settings.rotation = 1;
+  (Array.isArray(raw.ot) ? raw.ot : []).forEach(o => {
+    if (o && isDate(o.date) && OT.TYPES.includes(o.type) && OT.RATES.includes(+o.rate) && +o.end > +o.start)
+      d.ot.push({ id: String(o.id).replace(/[^a-z0-9]/gi, ''), date: o.date, type: o.type, rate: +o.rate, start: +o.start, end: +o.end, brk: +o.brk || 0, hourly: +o.hourly || 0 });
+  });
+  Object.entries(raw.leave || {}).forEach(([k, v]) => {
+    if (isDate(k) && v && +v.to > +v.from) d.leave[k] = { from: +v.from, to: +v.to, hours: +v.hours || 0 };
+  });
+  return d;
+}
+
+let data;
+try { data = clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { data = clean(null); }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { alert('Your browser would not save this. Check you are not in private browsing.'); }
+}
+const ready = () => data.settings.salary > 0 && data.settings.startDate;
+const clone = () => JSON.parse(JSON.stringify(data));
+
+const now = new Date();
+let tab = ready() ? 'schedule' : 'setup';
+let view = { y: now.getFullYear(), m: now.getMonth() };
+let yearView = 'cal';
+
+function header() {
+  const v = tab === 'schedule' ? view : { y: now.getFullYear(), m: now.getMonth() };
+  const [a, b] = monthRange(v.y, v.m), t = OT.totals(data, a, b), name = fmt(a, { month: 'short', year: 'numeric' });
+  $('hHoursLabel').textContent = 'OT hours · ' + name;
+  $('hPayLabel').textContent = 'OT earned · Gross';
+  $('hHours').textContent = num(t.otHours);
+  $('hPay').textContent = money(t.pay);
+}
+
+function render() {
+  header();
+  $('nav').innerHTML = [['setup', '⚙️', 'Setup'], ['schedule', '📅', 'Schedule'], ['earnings', '💷', 'Earnings'], ['holiday', '🌴', 'Holiday']]
+    .map(([k, i, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}"><span>${i}</span>${l}</button>`).join('');
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); if (tab === 'schedule') jumpToday(); });
+  ({ setup, schedule, earnings, holiday })[tab]();
+}
+
+function jumpToday() { const el = document.querySelector('.day.today'); if (el) el.scrollIntoView({ block: 'center' }); }
+
+/* ---------- Schedule ---------- */
+function schedule() {
+  if (!ready()) { $('main').innerHTML = '<div class="card"><h2>Set up first</h2><p>Add your salary and start date on the Setup tab to build your schedule.</p></div>'; return; }
+  const [a, b] = monthRange(view.y, view.m), bad = OT.violations(data), t = today();
+  let h = `<div class="monthbar"><button class="btn ghost" data-go="-1" aria-label="Previous month">‹</button>
+    <b>${fmt(a, { month: 'long', year: 'numeric' })}</b>
+    <button class="btn ghost" data-go="1" aria-label="Next month">›</button></div>`;
+  for (let n = a; n <= b; n++) {
+    const iso = OT.isoOf(n), sh = OT.shiftOn(data, n), ots = data.ot.filter(o => o.date === iso).sort((x, y) => x.start - y.start);
+    const before = n < OT.dayNum(data.settings.startDate), lv = sh && sh.leave;
+    const stray = !sh && data.leave[iso];
+    let line = before ? 'Before your start date' : 'Day off';
+    if (sh) {
+      line = `${OT.hhmm(sh.start)}–${OT.hhmm(sh.end)}`;
+      if (lv) line = sh.worked.length
+        ? 'Work ' + sh.worked.map(w => `${OT.hhmm(w[0])}–${OT.hhmm(w[1])}`).join(', ') + ` · 🌴 Leave ${OT.hhmm(lv.from)}–${OT.hhmm(lv.to)}`
+        : '🌴 Annual leave (whole shift)';
+    }
+    h += `<div class="day ${sh ? '' : before ? 'none' : 'off'} ${n === t ? 'today' : ''}" data-date="${iso}">
+      <div class="top"><div><div class="date">${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="sub">${line}</div></div>
+      <div class="acts"><button data-ot>+ OT</button>${sh ? '<button data-al aria-label="Annual leave">🌴</button>' : ''}${ots.length || data.leave[iso] ? '<button data-clear>Clear</button>' : ''}</div></div>`;
+    if (sh && lv) {
+      const span = sh.end - sh.start, seg = (c, x) => x > 0 ? `<i class="${c}" style="width:${x / span * 100}%"></i>` : '';
+      h += `<div class="bar">${sh.worked.length ? seg('w', lv.from - sh.start) + seg('l', lv.to - lv.from) + seg('w', sh.end - lv.to) : seg('l', span)}</div>
+        <div class="entry al"><span>🌴 ${num(lv.hours)} hrs annual leave</span></div>`;
+    }
+    if (stray) h += '<div class="warn">Leave is saved on a day you are not rostered. Tap Clear.</div>';
+    ots.forEach(o => {
+      const next = o.start >= 1440 ? ' (after midnight)' : '';
+      h += `<div class="entry"><span><b>OT ${OT.hhmm(o.start)}–${OT.hhmm(o.end)}${next}</b> · ${o.type}<br>${num(OT.otPaidMins(o) / 60)} hrs × ${o.rate} = ${money(OT.otPay(o))} Gross</span><button data-del="${o.id}" aria-label="Delete this overtime">✕</button></div>`;
+    });
+    [...new Set(bad.filter(v => v.days.includes(n) && ots.length).map(v => (v.rule ? `Rule ${v.rule}: ` : '') + v.msg))]
+      .forEach(m => h += `<div class="warn">⚠️ ${m}</div>`);
+    h += '</div>';
+  }
+  $('main').innerHTML = h;
+  $('main').querySelectorAll('[data-go]').forEach(x => x.onclick = () => {
+    const d = new Date(Date.UTC(view.y, view.m + +x.dataset.go, 1));
+    view = { y: d.getUTCFullYear(), m: d.getUTCMonth() }; render(); window.scrollTo(0, 0);
+  });
+  $('main').querySelectorAll('.day').forEach(el => {
+    const iso = el.dataset.date, q = s => el.querySelector(s);
+    q('[data-ot]').onclick = () => otForm(iso);
+    if (q('[data-al]')) q('[data-al]').onclick = () => leaveForm(iso);
+    if (q('[data-clear]')) q('[data-clear]').onclick = () => {
+      if (!confirm('Clear all overtime and annual leave for ' + fmt(OT.dayNum(iso), { day: 'numeric', month: 'long' }) + '?')) return;
+      data.ot = data.ot.filter(o => o.date !== iso); delete data.leave[iso]; save(); render();
+    };
+    el.querySelectorAll('[data-del]').forEach(x => x.onclick = () => {
+      if (confirm('Delete this overtime?')) { data.ot = data.ot.filter(o => o.id !== x.dataset.del); save(); render(); }
+    });
+  });
+}
+
+const errorsHtml = list => [...new Set(list.map(v => `<div class="warn">${v.rule ? 'Rule ' + v.rule + ': ' : ''}${v.msg}</div>`))].join('');
+const toMin = v => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+
+function otForm(iso) {
+  const n = OT.dayNum(iso), sh = OT.shiftOn(data, n), s = data.settings, p = OT.SHIFTS[s.pattern];
+  const overnight = !!sh, dlg = $('dlg');
+  let rate = 1.5;
+  dlg.innerHTML = `<h2 style="margin:0">Overtime · ${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
+    <div class="muted">${sh ? `Your shift: ${OT.hhmm(sh.start)}–${OT.hhmm(sh.end)}` : 'Day off'}</div>
+    <label for="type">Overtime type</label><select id="type">${OT.TYPES.map(t => `<option>${t}</option>`).join('')}</select>
+    <label>Rate</label><div class="seg" id="rates">${OT.RATES.map(r => `<button type="button" data-r="${r}" class="${r === rate ? 'on' : ''}">x${r}</button>`).join('')}</div>
+    ${sh ? '<label>Quick fill</label><div class="seg"><button type="button" id="qb">2 hrs before</button><button type="button" id="qa">2 hrs after</button></div>' : ''}
+    <div class="row"><div><label for="from">Start</label><input id="from" type="time" value="${sh ? OT.hhmm(p.end) : '09:00'}"></div>
+    <div><label for="to">Finish</label><input id="to" type="time" value="${sh ? OT.hhmm(p.end + 120) : '17:00'}"></div></div>
+    ${overnight ? '<label style="font-weight:400"><input type="checkbox" id="next" style="width:auto;min-height:0" checked> Starts after midnight (the following morning)</label>' : ''}
+    <label for="brk">Unpaid break (minutes)</label><input id="brk" type="number" inputmode="numeric" min="0" step="5" value="0">
+    <p id="preview" style="font-weight:700"></p><div id="errs"></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="cancel">Cancel</button><button class="btn coral" id="ok">Save overtime</button></div>`;
+  const entry = () => {
+    if (!$('from').value || !$('to').value) return null;
+    let a = toMin($('from').value), b = toMin($('to').value);
+    if (b <= a) b += 1440;
+    if ($('next') && $('next').checked) { a += 1440; b += 1440; }
+    const brk = Math.max(0, +$('brk').value || 0);
+    if (brk >= b - a) return null;
+    return { id: Date.now().toString(36), date: iso, type: $('type').value, rate, start: a, end: b, brk, hourly: OT.hourlyRate(s) };
+  };
+  const check = () => {
+    const o = entry();
+    let bad = [];
+    if (o) { const after = clone(); after.ot.push(o); bad = OT.newViolations(data, after); }
+    $('preview').textContent = o ? `${num(OT.otPaidMins(o) / 60)} hrs · ${money(OT.otPay(o))} Gross` : 'Enter a start, finish and break that leave some paid time.';
+    $('errs').innerHTML = errorsHtml(bad);
+    $('ok').disabled = !o || bad.length > 0;
+    $('ok').style.opacity = $('ok').disabled ? .4 : 1;
+  };
+  dlg.querySelectorAll('input,select').forEach(x => x.oninput = check);
+  dlg.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { rate = +x.dataset.r; dlg.querySelectorAll('[data-r]').forEach(y => y.classList.toggle('on', y === x)); check(); });
+  const quick = (a, b) => { $('from').value = OT.hhmm(a); $('to').value = OT.hhmm(b); $('next').checked = a >= 1440; check(); };
+  if (sh) { $('qb').onclick = () => quick(p.start - 120, p.start); $('qa').onclick = () => quick(p.end, p.end + 120); }
+  $('cancel').onclick = () => dlg.close();
+  $('ok').onclick = () => { const o = entry(); if (!o) return; data.ot.push(o); save(); dlg.close(); render(); };
+  dlg.showModal(); check();
+}
+
+function leaveForm(iso) {
+  const n = OT.dayNum(iso), s = data.settings, p = OT.SHIFTS[s.pattern], span = p.end - p.start, dlg = $('dlg');
+  const cur = data.leave[iso] || { from: 0, to: span, hours: s.shiftHours };
+  const opts = sel => { let h = ''; for (let m = 0; m <= span; m += 30) h += `<option value="${m}" ${m === sel ? 'selected' : ''}>${OT.hhmm(p.start + m)}</option>`; return h; };
+  dlg.innerHTML = `<h2 style="margin:0">🌴 Annual leave · ${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
+    <div class="muted">Your shift: ${OT.hhmm(p.start)}–${OT.hhmm(p.end)}</div>
+    <div class="seg" style="margin-top:10px"><button type="button" id="whole">Whole shift</button></div>
+    <div class="row"><div><label for="from">Leave from</label><select id="from">${opts(cur.from)}</select></div>
+    <div><label for="to">Leave to</label><select id="to">${opts(cur.to)}</select></div></div>
+    <label for="hrs">Hours to take from your allowance</label><input id="hrs" type="number" inputmode="decimal" step="0.25" min="0.25" max="${s.shiftHours}" value="${cur.hours}">
+    <p class="muted">Change this if your unpaid break falls inside the leave.</p><div id="errs"></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="cancel">Cancel</button><button class="btn coral" id="ok">Save leave</button></div>`;
+  const entry = () => ({ from: +$('from').value, to: +$('to').value, hours: +$('hrs').value });
+  const check = () => {
+    const l = entry();
+    let bad = [];
+    if (!(l.to > l.from)) bad = [{ msg: 'Leave must finish after it starts.' }];
+    else if (!(l.hours > 0 && l.hours <= s.shiftHours)) bad = [{ msg: `Hours must be between 0.25 and ${s.shiftHours}.` }];
+    else { const after = clone(); after.leave[iso] = l; bad = OT.newViolations(data, after); }
+    $('errs').innerHTML = errorsHtml(bad);
+    $('ok').disabled = bad.length > 0; $('ok').style.opacity = bad.length ? .4 : 1;
+  };
+  const auto = () => { const d = (+$('to').value - +$('from').value) / 60; $('hrs').value = d > 0 ? Math.min(d, s.shiftHours) : 0; check(); };
+  $('from').onchange = auto; $('to').onchange = auto; $('hrs').oninput = check;
+  $('whole').onclick = () => { $('from').value = 0; $('to').value = span; auto(); };
+  $('cancel').onclick = () => dlg.close();
+  $('ok').onclick = () => { data.leave[iso] = entry(); save(); dlg.close(); render(); };
+  dlg.showModal(); check();
+}
+
+/* ---------- Earnings ---------- */
+function periodRange(kind, y) {
+  return kind === 'cal' ? [Date.UTC(y, 0, 1) / 864e5, Date.UTC(y, 11, 31) / 864e5]
+                        : [Date.UTC(y, 3, 6) / 864e5, Date.UTC(y + 1, 3, 5) / 864e5];
+}
+const fyStart = () => now.getFullYear() - (today() < Date.UTC(now.getFullYear(), 3, 6) / 864e5 ? 1 : 0);
+let calYear = now.getFullYear(), finYear = fyStart();
+
+function earnings() {
+  const t = today();
+  const card = (kind, y, title) => {
+    const [a, b] = periodRange(kind, y), all = OT.totals(data, a, b), sofar = OT.totals(data, a, Math.min(b, t));
+    return `<div class="card"><div class="top"><button class="btn ghost" data-y="${kind}:-1" aria-label="Previous year">‹</button><h2>${title}</h2><button class="btn ghost" data-y="${kind}:1" aria-label="Next year">›</button></div>
+      <div class="muted">${fmt(a, { day: 'numeric', month: 'short', year: 'numeric' })} – ${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+      <div class="big">${money(all.pay)} <span class="muted">OT, Gross</span></div>
+      <table><tr><td>OT hours (including booked)</td><td>${num(all.otHours)}</td></tr>
+      <tr><td>Total hours worked to today</td><td>${a > t ? 0 : num(sofar.workedHours)}</td></tr>
+      <tr><td>Total hours by year end, as booked</td><td>${num(all.workedHours)}</td></tr></table></div>`;
+  };
+  let h = card('cal', calYear, `Calendar year ${calYear}`) + card('fin', finYear, `Financial year ${finYear}/${String(finYear + 1).slice(2)}`);
+
+  const y = yearView === 'cal' ? calYear : finYear, [a, b] = periodRange(yearView, y);
+  const base = data.settings.salary / 12;
+  h += `<div class="card"><h2>Month by month</h2>
+    <div class="seg"><button data-v="cal" class="${yearView === 'cal' ? 'on' : ''}">Calendar ${calYear}</button><button data-v="fin" class="${yearView === 'fin' ? 'on' : ''}">Financial ${finYear}/${String(finYear + 1).slice(2)}</button></div>
+    <table><tr><th>Month</th><th>OT hrs</th><th>OT Gross</th><th>Salary + OT</th></tr>`;
+  for (let m = new Date(a * 864e5).getUTCMonth(), i = 0; ; i++) {
+    const [s, e] = monthRange(y, m + i);
+    if (s > b) break;
+    const part = OT.totals(data, Math.max(a, s), Math.min(b, e)), whole = OT.totals(data, s, e);
+    const label = fmt(s, { month: 'short', year: '2-digit' }) + (s < a ? ' (from 6th)' : e > b ? ' (to 5th)' : '');
+    h += `<tr><td>${label}</td><td>${num(part.otHours)}</td><td>${money(part.pay)}</td><td>${money(base + whole.pay)}${base + whole.pay > 4100 ? '<span class="pill">over £4,100</span>' : ''}</td></tr>`;
+  }
+  h += `</table></div>
+    <div class="card"><h2>Please note</h2><p><b>All values are Gross and subject to local tax deductions.</b> This app is an estimate, so check your payslip.</p>
+    <p>On tax codes 1257L, 1263L or 1269L you can usually earn roughly £4,100 a month Gross (salary before deductions, plus overtime) before you are likely to reach the 40% tax bracket.</p>
+    <p class="muted">This is a guide for England, Wales and Northern Ireland. Scotland has different bands. Pension arrangements and other income can also change it.</p></div>`;
+  $('main').innerHTML = h;
+  $('main').querySelectorAll('[data-y]').forEach(x => x.onclick = () => { const [k, d] = x.dataset.y.split(':'); if (k === 'cal') calYear += +d; else finYear += +d; render(); });
+  $('main').querySelectorAll('[data-v]').forEach(x => x.onclick = () => { yearView = x.dataset.v; render(); });
+}
+
+/* ---------- Holiday ---------- */
+let holOffset = 0;
+function holiday() {
+  const s = data.settings, m = s.holidayMonth - 1, t = today();
+  const y = now.getFullYear() - (now.getMonth() < m ? 1 : 0) + holOffset;
+  const a = Date.UTC(y, m, 1) / 864e5, b = Date.UTC(y + 1, m, 1) / 864e5 - 1;
+  const list = [];
+  for (let n = a; n <= b; n++) { const sh = OT.shiftOn(data, n); if (sh && sh.leave) list.push(sh); }
+  const sum = l => l.reduce((x, sh) => x + sh.leave.hours, 0);
+  const past = list.filter(x => x.n < t).reverse(), coming = list.filter(x => x.n >= t), left = s.holidayHours - sum(list);
+  const rows = l => l.length ? '<table>' + l.map(x => `<tr><td>${fmt(x.n, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</td><td>${OT.hhmm(x.leave.from)}–${OT.hhmm(x.leave.to)}</td><td>${num(x.leave.hours)} hrs</td></tr>`).join('') + '</table>' : '<p class="muted">Nothing here yet.</p>';
+  $('main').innerHTML = `<div class="card"><div class="top"><button class="btn ghost" data-h="-1" aria-label="Previous holiday year">‹</button><div class="muted">${fmt(a, { month: 'short', year: 'numeric' })} – ${fmt(b, { month: 'short', year: 'numeric' })}</div><button class="btn ghost" data-h="1" aria-label="Next holiday year">›</button></div>
+    <div class="big">${num(left)} hrs left</div>
+    <table><tr><td>Allowance</td><td>${num(s.holidayHours)}</td></tr><tr><td>Used</td><td>${num(sum(past))}</td></tr><tr><td>Booked (today onwards)</td><td>${num(sum(coming))}</td></tr></table>
+    ${left < 0 ? '<div class="warn">You have booked more than your allowance.</div>' : ''}</div>
+    <div class="card"><h2>Upcoming holiday</h2>${rows(coming)}</div>
+    <div class="card"><h2>Holiday history</h2>${rows(past)}</div>`;
+  $('main').querySelectorAll('[data-h]').forEach(x => x.onclick = () => { holOffset += +x.dataset.h; render(); });
+}
+
+/* ---------- Setup ---------- */
+function setup() {
+  const s = data.settings, days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const months = [...Array(12)].map((_, i) => `<option value="${i + 1}" ${s.holidayMonth === i + 1 ? 'selected' : ''}>${new Date(2000, i, 1).toLocaleDateString('en-GB', { month: 'long' })}</option>`).join('');
+  const rots = [1, 2, 3, 4].map(r => {
+    const weeks = [0, 1, 2, 3].map(w => OT.WEEKS[(r - 1 + w) % 4]);
+    return `<label class="rot ${s.rotation === r ? 'on' : ''}"><input type="radio" name="rot" value="${r}" ${s.rotation === r ? 'checked' : ''}>Rotation ${r} (${weeks.map(w => w.reduce((a, b) => a + b)).join(',')})
+      ${weeks.map(w => `<div class="grid">${w.map((on, i) => `<i class="${on ? '' : 'o'}">${days[i]}</i>`).join('')}</div>`).join('')}</label>`;
+  }).join('');
+  $('main').innerHTML = `<form id="f">
+    <div class="card"><h2>Pay</h2>
+    <label for="salary">Annual salary (£)</label><input id="salary" type="number" inputmode="decimal" min="1" step="0.01" required value="${s.salary || ''}">
+    <label for="weeklyHours">Contracted hours per week</label><input id="weeklyHours" type="number" inputmode="decimal" min="1" max="80" step="0.25" required value="${s.weeklyHours}">
+    <p class="muted" id="hr"></p></div>
+    <div class="card"><h2>Schedule</h2>
+    <label for="startDate">Schedule start date</label><input id="startDate" type="date" required value="${s.startDate}">
+    <p class="muted">The week containing this date is week 1 of your rotation.</p>
+    <label for="pattern">Shift pattern</label><select id="pattern"><option value="1" ${s.pattern === 1 ? 'selected' : ''}>Shift Pattern 1: 17:00 – 01:30</option><option value="2" ${s.pattern === 2 ? 'selected' : ''}>Shift Pattern 2: 21:00 – 05:30</option></select>
+    <label for="shiftHours">Paid hours per shift</label><input id="shiftHours" type="number" inputmode="decimal" min="1" max="12" step="0.25" required value="${s.shiftHours}">
+    <label>4 week rotation</label>${rots}</div>
+    <div class="card"><h2>Holiday</h2>
+    <label for="holidayHours">Total holiday hours per year</label><input id="holidayHours" type="number" inputmode="decimal" min="0" step="0.25" required value="${s.holidayHours}">
+    <p class="muted">34 days × 7.5 hours = 255 hours.</p>
+    <label for="holidayMonth">Holiday year starts in</label><select id="holidayMonth">${months}</select></div>
+    <button class="btn coral" style="width:100%" type="submit">Save setup</button></form>
+    <div class="card" style="margin-top:12px"><h2>Your data</h2><p class="muted">Everything is stored only on this device. Nothing is sent anywhere. Clearing your browser data will delete it, so save a backup now and then.</p>
+    <div class="seg"><button id="exp">Save backup</button><button id="imp">Restore backup</button><button id="wipe">Erase all</button></div><input id="file" type="file" accept=".json,application/json" hidden></div>`;
+  const rate = () => { const r = OT.hourlyRate({ salary: +$('salary').value, weeklyHours: +$('weeklyHours').value }); $('hr').textContent = r ? `Your hourly rate: ${money(r)} (salary ÷ (weekly hours × 52))` : ''; };
+  $('salary').oninput = rate; $('weeklyHours').oninput = rate; rate();
+  document.querySelectorAll('[name=rot]').forEach(x => x.onchange = () => document.querySelectorAll('.rot').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)));
+  $('f').onsubmit = e => {
+    e.preventDefault();
+    const old = OT.hourlyRate(s);
+    ['salary', 'weeklyHours', 'shiftHours', 'holidayHours', 'holidayMonth', 'pattern'].forEach(k => s[k] = +$(k).value);
+    s.startDate = $('startDate').value;
+    s.rotation = +document.querySelector('[name=rot]:checked').value;
+    const r = OT.hourlyRate(s);
+    if (data.ot.length && Math.abs(r - old) > 0.001 && confirm('Your hourly rate has changed.\n\nOK: recalculate overtime you already entered.\nCancel: keep it at the old rate (for example, after a pay rise).'))
+      data.ot.forEach(o => o.hourly = r);
+    save(); tab = 'schedule'; view = { y: now.getFullYear(), m: now.getMonth() }; render(); window.scrollTo(0, 0); jumpToday();
+  };
+  $('exp').onclick = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    link.download = 'ot-tracker-backup.json'; link.click();
+  };
+  $('imp').onclick = () => $('file').click();
+  $('file').onchange = async e => {
+    try {
+      const raw = JSON.parse(await e.target.files[0].text());
+      if (!raw.settings) throw 0;
+      if (confirm('Replace everything on this device with the backup?')) { data = clean(raw); save(); render(); }
+    } catch (err) { alert('That file is not an OT Tracker backup.'); }
+  };
+  $('wipe').onclick = () => { if (confirm('Erase all your setup, overtime and leave from this device?')) { data = clean(null); save(); render(); } };
+}
+
+render();
+if (tab === 'schedule') jumpToday();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
