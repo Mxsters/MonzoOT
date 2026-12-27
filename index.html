@@ -72,13 +72,13 @@ td:first-child,th:first-child{text-align:left}
 .tag.al{background:#DDF3E4}
 .nudge{background:#FFF4CC;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}
 .nudge .seg{margin-top:8px}
-.badges{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.badge{background:#fff;border-radius:14px;padding:14px 10px;text-align:center;border:2px solid var(--coral)}
-.badge .i{font-size:36px}.badge b{display:block;font-size:14px}
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grp{font-size:15px;margin:16px 2px 8px}
+.badge{background:#fff;border-radius:12px;padding:10px 5px;text-align:center;border:2px solid var(--coral);overflow-wrap:anywhere}
+.badge .i{font-size:30px}.badge b{display:block;font-size:12px;line-height:1.2}
+.badge .how{font-size:10.5px;color:var(--muted);margin-top:2px}
 .badge.locked{background:#E4E2DF;border-color:#D0CECB;color:#6B7280}
 .badge.locked .i{filter:grayscale(1);opacity:.35}
-.big{font-size:24px;font-weight:800}
-.pill{display:inline-block;font-size:11px;background:#FFE3A3;border-radius:8px;padding:1px 6px;margin-left:4px}
 </style>
 </head>
 <body>
@@ -468,39 +468,12 @@ function backupNudge() {
 }
 
 /* ---------- Achievements ---------- */
-// Worked out from your entries each time; only things that have already happened count.
-function achievementList() {
-  const d = new Date(), t = today(), nowMin = t * 1440 + d.getHours() * 60 + d.getMinutes(), first = OT.firstDay(data.settings);
-  let shifts = 0, leaveDays = 0, run = 0, bestRun = 0;
-  if (ready()) for (let n = first; n <= t; n++) {
-    const sh = OT.shiftOn(data, n);
-    if (!sh) continue;
-    if (sh.worked.length && sh.end <= nowMin) shifts++;
-    if (sh.leave && n < t) leaveDays++;
-    if (n < t) { run = sh.leave && !sh.worked.length ? run + 1 : 0; bestRun = Math.max(bestRun, run); }
-  }
-  const done = data.ot.filter(o => ready() && OT.dayNum(o.date) >= first && OT.otSpan(o)[1] <= nowMin);
-  const hours = done.reduce((x, o) => x + OT.otPaidMins(o) / 60, 0), pay = done.reduce((x, o) => x + OT.otPay(o), 0);
-  return [
-    ['👟', 'First Shift', 'Complete your first shift', shifts, 1],
-    ['🌙', 'Night Owl', 'Complete 50 shifts', shifts, 50],
-    ['💯', 'Centurion', 'Complete 100 shifts', shifts, 100],
-    ['⏱️', 'Extra Mile', 'Complete your first overtime', done.length, 1],
-    ['🔟', 'Double Digits', '10 overtime hours', hours, 10],
-    ['🚀', 'Half Century', '50 overtime hours', hours, 50],
-    ['💷', 'Pocket Money', '£500 overtime (Gross)', pay, 500],
-    ['💰', 'Nest Egg', '£2,000 overtime (Gross)', pay, 2000],
-    ['🧩', 'All-Rounder', 'Work all 5 overtime types', new Set(done.map(o => o.type)).size, OT.TYPES.length],
-    ['🌴', 'Out of Office', 'Take your first annual leave', leaveDays, 1],
-    ['🏖️', 'Proper Break', 'Take 5 shifts off in a row', bestRun, 5],
-    ['💾', 'Safe and Sound', 'Save a backup', data.backup ? 1 : 0, 1],
-    ['🎂', 'One Year In', 'A year since your start date', ready() ? Math.max(0, t - first) : 0, 365]
-  ].map(([icon, name, how, have, need]) => ({ icon, name, how, have: Math.min(have, need), need, got: have >= need }));
-}
 function achievements() {
-  const list = achievementList();
-  $('main').innerHTML = `<div class="card"><h2>Achievements</h2><div class="muted">${list.filter(a => a.got).length} of ${list.length} unlocked</div></div>
-    <div class="badges">${list.map(a => `<div class="badge ${a.got ? '' : 'locked'}"><div class="i">${a.icon}</div><b>${a.name}</b><div class="muted">${a.how}</div><div class="muted">${a.got ? '✅ Unlocked' : `🔒 ${Math.floor(a.have)} / ${a.need}`}</div></div>`).join('')}</div>`;
+  const d = new Date(), list = OT.achievements(data, today() * 1440 + d.getHours() * 60 + d.getMinutes());
+  const groups = [...new Set(list.map(a => a.group))], got = l => l.filter(a => a.got).length;
+  $('main').innerHTML = `<div class="card"><h2>Achievements</h2><div class="muted">${got(list)} of ${list.length} unlocked. Night shifts count on the date they start. Bank holidays are for England and Wales.</div></div>` +
+    groups.map(g => { const l = list.filter(a => a.group === g); return `<h3 class="grp">${g} <span class="muted">${got(l)} / ${l.length}</span></h3>
+      <div class="badges">${l.map(a => `<div class="badge ${a.got ? '' : 'locked'}"><div class="i">${a.icon}</div><b>${a.name}</b><div class="how">${a.how}</div><div class="how">${a.got ? '✅' : `🔒 ${Math.floor(a.have)} / ${a.need}`}</div></div>`).join('')}</div>`; }).join('');
 }
 
 /* ---------- Setup ---------- */
