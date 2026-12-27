@@ -18,8 +18,8 @@ header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding
 .stat{background:rgba(255,255,255,.1);border-radius:12px;padding:8px 12px}
 .stat small{display:block;opacity:.75;font-size:12px}.stat b{font-size:22px}
 main{max-width:640px;margin:auto;padding:12px}
-nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
-nav button{border:0;background:none;padding:10px 0 12px;font-size:12px;color:var(--muted)}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,1.35fr);background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;background:none;padding:10px 0 12px;font-size:10px;min-width:0;letter-spacing:-.1px;color:var(--muted)}
 nav button span{display:block;font-size:20px}
 nav button.on{color:var(--coral);font-weight:700}
 button,input,select{font:inherit;color:inherit}
@@ -60,6 +60,23 @@ dialog::backdrop{background:rgba(10,15,30,.6)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:8px 2px;border-bottom:1px solid #eee;text-align:right}
 td:first-child,th:first-child{text-align:left}
+.fcwrap{display:flex;flex-direction:column;gap:3px}
+.fchead{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 8px;font-size:12px;font-weight:600;padding:0 2px 2px}
+.fc{flex:1 1 0;min-height:24px;display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:8px;padding:0 10px;background:var(--night);color:#fff;font-size:12px;line-height:1.2;white-space:nowrap;overflow:hidden}
+.fc.off{background:var(--coral);color:var(--navy)}
+.fc.today{box-shadow:inset 0 0 0 2px #fff}
+.fc.off.today{box-shadow:inset 0 0 0 2px var(--navy)}
+.fc .d{width:72px;flex-shrink:0;font-weight:700}
+.fc .s{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;border-radius:5px;padding:0 5px;margin-left:5px;background:#FFF4CC;color:var(--navy);font-weight:600}
+.tag.al{background:#DDF3E4}
+.nudge{background:#FFF4CC;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}
+.nudge .seg{margin-top:8px}
+.badges{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.badge{background:#fff;border-radius:14px;padding:14px 10px;text-align:center;border:2px solid var(--coral)}
+.badge .i{font-size:36px}.badge b{display:block;font-size:14px}
+.badge.locked{background:#E4E2DF;border-color:#D0CECB;color:#6B7280}
+.badge.locked .i{filter:grayscale(1);opacity:.35}
 .big{font-size:24px;font-weight:800}
 .pill{display:inline-block;font-size:11px;background:#FFE3A3;border-radius:8px;padding:1px 6px;margin-left:4px}
 </style>
@@ -75,7 +92,7 @@ td:first-child,th:first-child{text-align:left}
 <script src="logic.js"></script>
 <script>
 const KEY = 'ot-tracker-v1';
-const DEFAULTS = { salary: 0, weeklyHours: 37.5, startDate: '', pattern: 1, rotation: 1, shiftHours: 7.5, holidayHours: 255, holidayMonth: 1 };
+const DEFAULTS = { salary: 0, weeklyHours: 37.5, startDate: '', pattern: 1, rotation: 1, shiftHours: 7.5, holidayHours: 255, holidayMonth: 1, otLag: 1 };
 const $ = id => document.getElementById(id);
 const money = v => '£' + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = v => String(+v.toFixed(2));
@@ -85,10 +102,12 @@ const monthRange = (y, m) => [Date.UTC(y, m, 1) / 864e5, Date.UTC(y, m + 1, 1) /
 
 // Only accept well-formed saved or imported data.
 function clean(raw) {
-  const d = { settings: Object.assign({}, DEFAULTS), ot: [], leave: {} };
+  const d = { settings: Object.assign({}, DEFAULTS), ot: [], leave: {}, since: 0, backup: 0, snooze: 0 };
   if (!raw || typeof raw !== 'object') return d;
   const s = raw.settings || {}, isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   for (const k in DEFAULTS) if (k !== 'startDate' && Number.isFinite(+s[k]) && s[k] !== undefined) d.settings[k] = +s[k];
+  d.since = +raw.since || 0; d.backup = +raw.backup || 0; d.snooze = +raw.snooze || 0;
+  if (![0, 1].includes(d.settings.otLag)) d.settings.otLag = 1;
   if (isDate(s.startDate) && s.startDate >= OT.FIRST_DATE) d.settings.startDate = s.startDate;
   if (![1, 2].includes(d.settings.pattern)) d.settings.pattern = 1;
   if (![1, 2, 3, 4].includes(d.settings.rotation)) d.settings.rotation = 1;
@@ -105,6 +124,7 @@ function clean(raw) {
 let data;
 try { data = clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { data = clean(null); }
 function save() {
+  if (!data.since && (data.ot.length || Object.keys(data.leave).length)) data.since = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(data)); }
   catch (e) { alert('Your browser would not save this. Check you are not in private browsing.'); }
 }
@@ -133,10 +153,13 @@ function header() {
 
 function render() {
   header();
-  $('nav').innerHTML = [['setup', '⚙️', 'Setup'], ['schedule', '📅', 'Schedule'], ['earnings', '💷', 'Earnings'], ['holiday', '🌴', 'Holiday']]
+  $('nav').innerHTML = [['setup', '⚙️', 'Setup'], ['forecast', '🔭', 'Forecast'], ['schedule', '📅', 'Schedule'], ['earnings', '💷', 'Earnings'], ['holiday', '🌴', 'Holiday'], ['achievements', '🏆', 'Achievements']]
     .map(([k, i, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}"><span>${i}</span>${l}</button>`).join('');
   $('nav').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); if (tab === 'schedule') jumpToday(); });
-  ({ setup, schedule, earnings, holiday })[tab]();
+  document.body.style.paddingBottom = tab === 'forecast' ? '0' : '';
+  $('main').style.padding = tab === 'forecast' ? '8px 12px' : '';
+  ({ setup, schedule, forecast, earnings, holiday, achievements })[tab]();
+  backupNudge();
 }
 
 function jumpToday() { const el = document.querySelector('.day.today'); if (el) el.scrollIntoView({ block: 'center' }); }
@@ -211,7 +234,7 @@ function otForm(iso) {
     <div><label for="to">Finish</label><input id="to" type="time" value="${sh ? OT.hhmm(p.end + 120) : '17:00'}"></div></div>
     ${overnight ? '<label style="font-weight:400"><input type="checkbox" id="next" style="width:auto;min-height:0" checked> Starts after midnight (the following morning)</label>' : ''}
     <label for="brk">Unpaid break (minutes)</label><input id="brk" type="number" inputmode="numeric" min="0" step="5" value="0">
-    <p id="preview" style="font-weight:700"></p><div id="errs"></div>
+    <p id="preview" style="font-weight:700;margin-bottom:4px"></p><p id="week" class="muted" style="margin-top:0"></p><div id="errs"></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="cancel">Cancel</button><button class="btn coral" id="ok">Save overtime</button></div>`;
   const entry = () => {
     if (!$('from').value || !$('to').value) return null;
@@ -227,6 +250,9 @@ function otForm(iso) {
     let bad = [];
     if (o) { const after = clone(); after.ot.push(o); bad = OT.newViolations(data, after); }
     $('preview').textContent = o ? `${num(OT.otPaidMins(o) / 60)} hrs · ${money(OT.otPay(o))} Gross` : 'Enter a start, finish and break that leave some paid time.';
+    const day = o ? OT.dayNum(iso) + Math.floor(o.start / 1440) : n, ws = OT.weekStart(day);
+    const used = OT.totals(data, ws, ws + 6).otHours;
+    $('week').textContent = `Week of ${fmt(ws, { day: 'numeric', month: 'short' })}: ${num(Math.max(0, 16 - used))} of 16 overtime hours left before this entry.`;
     $('errs').innerHTML = errorsHtml(bad);
     $('ok').disabled = !o || bad.length > 0;
     $('ok').style.opacity = $('ok').disabled ? .4 : 1;
@@ -270,6 +296,46 @@ function leaveForm(iso) {
   dlg.showModal(); check();
 }
 
+/* ---------- Forecast ---------- */
+function forecast() {
+  if (!ready()) { $('main').innerHTML = '<div class="card"><h2>Set up first</h2><p>Add your salary and start date on the Setup tab to see your forecast.</p></div>'; return; }
+  const a = current(), t = today(), bad = OT.violations(data);
+  let rows = '', shifts = 0, leaveHrs = 0, otHrs = 0, pay = 0;
+  for (let n = a; n < a + 14; n++) {
+    const iso = OT.isoOf(n), sh = OT.shiftOn(data, n), ots = data.ot.filter(o => o.date === iso).sort((x, y) => x.start - y.start);
+    let line = 'Day off', tags = '';
+    if (sh) {
+      line = sh.worked.length ? sh.worked.map(w => `${OT.hhmm(w[0])}–${OT.hhmm(w[1])}`).join(', ') : 'Annual leave';
+      if (sh.worked.length) shifts++;
+      if (sh.leave) { leaveHrs += sh.leave.hours; tags += `<span class="tag al">🌴 ${num(sh.leave.hours)}h</span>`; }
+    }
+    let dayOt = 0;
+    ots.forEach(o => { dayOt += OT.otPaidMins(o) / 60; pay += OT.otPay(o); });
+    otHrs += dayOt;
+    if (ots.length) tags += `<span class="tag">${ots.length === 1 ? `OT ${OT.hhmm(ots[0].start)}–${OT.hhmm(ots[0].end)}` : `OT ×${ots.length} · ${num(dayOt)}h`}</span>`;
+    const warn = ots.length && bad.some(v => v.days.includes(n)) ? ' ⚠️' : '';
+    rows += `<button class="fc ${sh ? '' : 'off'} ${n === t ? 'today' : ''}" data-day="${n}"><span class="d">${fmt(n, { weekday: 'short', day: 'numeric', month: 'short' })}</span><span class="s">${warn}${line}${tags}</span><span aria-hidden="true">›</span></button>`;
+  }
+  $('main').innerHTML = `<div class="fcwrap"><div class="fchead"><span>${a > t ? 'First' : 'Next'} 14 days · ${shifts} shifts</span>
+    <span>🌴 ${num(leaveHrs)}h · OT ${num(otHrs)}h · ${money(pay)} Gross</span></div>${rows}</div>`;
+  fitForecast();
+  $('main').querySelectorAll('[data-day]').forEach(x => x.onclick = () => {
+    const n = +x.dataset.day;
+    view = ym(n); tab = 'schedule'; render();
+    document.querySelector(`.day[data-date="${OT.isoOf(n)}"]`).scrollIntoView({ block: 'center' });
+  });
+}
+
+// Size the list to the space between the header and the tab bar.
+function fitForecast() {
+  const el = document.querySelector('.fcwrap');
+  if (!el) return;
+  window.scrollTo(0, 0);
+  const space = window.innerHeight - document.querySelector('header').offsetHeight - $('nav').offsetHeight - 16;
+  el.style.height = space + 'px';
+}
+window.addEventListener('resize', fitForecast);
+
 /* ---------- Earnings ---------- */
 function periodRange(kind, y) {
   return kind === 'cal' ? [Date.UTC(y, 0, 1) / 864e5, Date.UTC(y, 11, 31) / 864e5]
@@ -292,19 +358,27 @@ function earnings() {
       <tr><td>Total hours worked to today</td><td>${a > t ? 0 : num(sofar.workedHours)}</td></tr>
       <tr><td>Total hours by year end, as booked</td><td>${num(all.workedHours)}</td></tr></table></div>`;
   };
-  let h = card('cal', calYear, `Calendar year ${calYear}`) + card('fin', finYear, `Financial year to April ${finYear + 1}`);
+  const lag = data.settings.otLag, base = data.settings.salary / 12;
+  const slip = v => { const [a, b] = monthRange(v.y, v.m - lag); return OT.totals(data, a, b).pay; };
+  const now1 = ym(current());
+  const slips = [0, 1].map(i => {
+    const [s0] = monthRange(now1.y, now1.m + i), v = ym(s0), extra = slip(v), [o] = monthRange(v.y, v.m - lag);
+    return `<tr><td><b>${fmt(s0, { month: 'long', year: 'numeric' })}</b><br><span class="muted">Salary ${money(base)}${monthRange(v.y, v.m - lag)[1] < OT.firstDay(data.settings) ? '' : ` + ${fmt(o, { month: 'long' })} OT ${money(extra)}`}</span></td><td><b>${money(base + extra)}</b></td></tr>`;
+  }).join('');
+  let h = `<div class="card"><h2>Payslip estimate (Gross)</h2><table>${slips}</table>
+    <p class="muted">Before tax and other deductions. Overtime is set as paid ${lag ? 'the month after' : 'the same month'} you work it (change in Setup). Includes booked overtime.</p></div>`;
+  h += card('cal', calYear, `Calendar year ${calYear}`) + card('fin', finYear, `Financial year to April ${finYear + 1}`);
 
   const y = yearView === 'cal' ? calYear : finYear, [from, b] = periodRange(yearView, y), a = Math.max(from, first);
-  const base = data.settings.salary / 12;
   h += `<div class="card"><h2>Month by month</h2>
     <div class="seg"><button data-v="cal" class="${yearView === 'cal' ? 'on' : ''}">Calendar ${calYear}</button><button data-v="fin" class="${yearView === 'fin' ? 'on' : ''}">To April ${finYear + 1}</button></div>
-    <table><tr><th>Month</th><th>OT hrs</th><th>OT Gross</th><th>Salary + OT</th></tr>`;
+    <table><tr><th>Month</th><th>OT hrs</th><th>OT Gross</th><th>Est. payslip</th></tr>`;
   for (let i = 0; ; i++) {
     const [s, e] = monthRange(ym(a).y, ym(a).m + i);
     if (s > b) break;
-    const part = OT.totals(data, Math.max(a, s), Math.min(b, e)), whole = OT.totals(data, s, e);
+    const part = OT.totals(data, Math.max(a, s), Math.min(b, e)), extra = slip(ym(s));
     const label = fmt(s, { month: 'short', year: '2-digit' }) + (s < a ? ` (from ${fmt(a, { day: 'numeric' })})` : e > b ? ' (to 5th)' : '');
-    h += `<tr><td>${label}</td><td>${num(part.otHours)}</td><td>${money(part.pay)}</td><td>${money(base + whole.pay)}${base + whole.pay > 4100 ? '<span class="pill">over £4,100</span>' : ''}</td></tr>`;
+    h += `<tr><td>${label}</td><td>${num(part.otHours)}</td><td>${money(part.pay)}</td><td>${money(base + extra)}${base + extra > 4100 ? '<span class="pill">over £4,100</span>' : ''}</td></tr>`;
   }
   h += `</table></div>
     <div class="card"><h2>Please note</h2><p><b>All values are Gross and subject to local tax deductions.</b> This app is an estimate, so check your payslip.</p>
@@ -332,9 +406,101 @@ function holiday() {
     <div class="big">${num(left)} hrs left</div>
     <table><tr><td>Allowance</td><td>${num(s.holidayHours)}</td></tr><tr><td>Used</td><td>${num(sum(past))}</td></tr><tr><td>Booked (today onwards)</td><td>${num(sum(coming))}</td></tr></table>
     ${left < 0 ? '<div class="warn">You have booked more than your allowance.</div>' : ''}</div>
+    <div class="card"><h2>Book several days</h2><p class="muted">Books every rostered shift between the two dates as a full day.</p>
+    <div class="row"><div><label for="rFrom">First day</label><input id="rFrom" type="date" min="${OT.isoOf(OT.firstDay(s))}"></div>
+    <div><label for="rTo">Last day</label><input id="rTo" type="date" min="${OT.isoOf(OT.firstDay(s))}"></div></div>
+    <p id="rInfo" style="font-size:14px"></p><button class="btn coral" id="rBook" style="width:100%" disabled>Book leave</button></div>
     <div class="card"><h2>Upcoming holiday</h2>${rows(coming)}</div>
     <div class="card"><h2>Holiday history</h2>${rows(past)}</div>`;
+  const plan = () => {
+    const f = $('rFrom').value, to = $('rTo').value;
+    if (!f || !to) return { msg: '' };
+    const x = Math.max(OT.dayNum(f), OT.firstDay(s)), z = OT.dayNum(to);
+    if (z < x) return { msg: 'The last day must be on or after the first day.' };
+    if (z - x > 92) return { msg: 'Book up to three months at a time.' };
+    let after = clone();
+    const book = [], skipped = [];
+    for (let n = x; n <= z; n++) {
+      const sh = OT.shiftOn(after, n), iso = OT.isoOf(n);
+      if (!sh) continue;
+      const label = fmt(n, { day: 'numeric', month: 'short' });
+      if (after.leave[iso]) { skipped.push(label + ' (already has leave)'); continue; }
+      const next = JSON.parse(JSON.stringify(after)), p = OT.SHIFTS[s.pattern];
+      next.leave[iso] = { from: 0, to: p.end - p.start, hours: s.shiftHours };
+      if (OT.newViolations(after, next).length) skipped.push(label + ' (clashes with your overtime)');
+      else { after = next; book.push(iso); }
+    }
+    const hrs = book.length * s.shiftHours;
+    // Hours left afterwards, for each holiday year the booking touches.
+    const years = [...new Set(book.map(iso => { const v = ym(OT.dayNum(iso)); return v.y - (v.m < m ? 1 : 0); }))];
+    const over = years.some(yr => {
+      let used = 0;
+      for (let n = Date.UTC(yr, m, 1) / 864e5; n < Date.UTC(yr + 1, m, 1) / 864e5; n++) { const sh = OT.shiftOn(after, n); if (sh && sh.leave) used += sh.leave.hours; }
+      return used > s.holidayHours;
+    });
+    const msg = `${book.length} shift${book.length === 1 ? '' : 's'} = ${num(hrs)} hours.` + (skipped.length ? ` Skipping ${skipped.join(', ')}.` : '') + (over ? ' ⚠️ This takes you over your holiday allowance.' : '');
+    return { msg, after, book, hrs };
+  };
+  const preview = () => { const r = plan(); $('rInfo').textContent = r.msg; $('rBook').disabled = !(r.book && r.book.length); };
+  $('rFrom').onchange = () => { if (!$('rTo').value) $('rTo').value = $('rFrom').value; preview(); };
+  $('rTo').onchange = preview;
+  $('rBook').onclick = () => {
+    const r = plan();
+    if (r.book && r.book.length && confirm(`Book ${num(r.hrs)} hours of leave?`)) { data.leave = r.after.leave; save(); render(); }
+  };
   $('main').querySelectorAll('[data-h]').forEach(x => x.onclick = () => { holOffset += +x.dataset.h; render(); });
+}
+
+/* ---------- Backup reminder ---------- */
+function saveBackup() {
+  data.backup = Date.now(); save();
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  link.download = 'ot-tracker-backup.json'; link.click();
+}
+function backupNudge() {
+  const month = 30 * 864e5, last = data.backup || data.since;
+  if (!['schedule', 'earnings', 'holiday'].includes(tab) || !last || Date.now() - last < month || Date.now() < data.snooze) return;
+  $('main').insertAdjacentHTML('afterbegin', `<div class="nudge">💾 ${data.backup ? 'It has been over a month since your last backup.' : 'You have not saved a backup yet.'} Your entries are only on this phone.
+    <div class="seg"><button class="btn" id="nSave">Save backup</button><button class="btn ghost" id="nLater">Remind me next week</button></div></div>`);
+  $('nSave').onclick = () => { saveBackup(); render(); };
+  $('nLater').onclick = () => { data.snooze = Date.now() + 7 * 864e5; save(); render(); };
+}
+
+/* ---------- Achievements ---------- */
+// Worked out from your entries each time; only things that have already happened count.
+function achievementList() {
+  const d = new Date(), t = today(), nowMin = t * 1440 + d.getHours() * 60 + d.getMinutes(), first = OT.firstDay(data.settings);
+  let shifts = 0, leaveDays = 0, run = 0, bestRun = 0;
+  if (ready()) for (let n = first; n <= t; n++) {
+    const sh = OT.shiftOn(data, n);
+    if (!sh) continue;
+    if (sh.worked.length && sh.end <= nowMin) shifts++;
+    if (sh.leave && n < t) leaveDays++;
+    if (n < t) { run = sh.leave && !sh.worked.length ? run + 1 : 0; bestRun = Math.max(bestRun, run); }
+  }
+  const done = data.ot.filter(o => ready() && OT.dayNum(o.date) >= first && OT.otSpan(o)[1] <= nowMin);
+  const hours = done.reduce((x, o) => x + OT.otPaidMins(o) / 60, 0), pay = done.reduce((x, o) => x + OT.otPay(o), 0);
+  return [
+    ['👟', 'First Shift', 'Complete your first shift', shifts, 1],
+    ['🌙', 'Night Owl', 'Complete 50 shifts', shifts, 50],
+    ['💯', 'Centurion', 'Complete 100 shifts', shifts, 100],
+    ['⏱️', 'Extra Mile', 'Complete your first overtime', done.length, 1],
+    ['🔟', 'Double Digits', '10 overtime hours', hours, 10],
+    ['🚀', 'Half Century', '50 overtime hours', hours, 50],
+    ['💷', 'Pocket Money', '£500 overtime (Gross)', pay, 500],
+    ['💰', 'Nest Egg', '£2,000 overtime (Gross)', pay, 2000],
+    ['🧩', 'All-Rounder', 'Work all 5 overtime types', new Set(done.map(o => o.type)).size, OT.TYPES.length],
+    ['🌴', 'Out of Office', 'Take your first annual leave', leaveDays, 1],
+    ['🏖️', 'Proper Break', 'Take 5 shifts off in a row', bestRun, 5],
+    ['💾', 'Safe and Sound', 'Save a backup', data.backup ? 1 : 0, 1],
+    ['🎂', 'One Year In', 'A year since your start date', ready() ? Math.max(0, t - first) : 0, 365]
+  ].map(([icon, name, how, have, need]) => ({ icon, name, how, have: Math.min(have, need), need, got: have >= need }));
+}
+function achievements() {
+  const list = achievementList();
+  $('main').innerHTML = `<div class="card"><h2>Achievements</h2><div class="muted">${list.filter(a => a.got).length} of ${list.length} unlocked</div></div>
+    <div class="badges">${list.map(a => `<div class="badge ${a.got ? '' : 'locked'}"><div class="i">${a.icon}</div><b>${a.name}</b><div class="muted">${a.how}</div><div class="muted">${a.got ? '✅ Unlocked' : `🔒 ${Math.floor(a.have)} / ${a.need}`}</div></div>`).join('')}</div>`;
 }
 
 /* ---------- Setup ---------- */
@@ -350,7 +516,8 @@ function setup() {
     <div class="card"><h2>Pay</h2>
     <label for="salary">Annual salary (£)</label><input id="salary" type="number" inputmode="decimal" min="1" step="0.01" required value="${s.salary || ''}">
     <label for="weeklyHours">Contracted hours per week</label><input id="weeklyHours" type="number" inputmode="decimal" min="1" max="80" step="0.25" required value="${s.weeklyHours}">
-    <p class="muted" id="hr"></p></div>
+    <p class="muted" id="hr"></p>
+    <label for="otLag">Overtime is paid</label><select id="otLag"><option value="1" ${s.otLag === 1 ? 'selected' : ''}>The month after I work it</option><option value="0" ${s.otLag === 0 ? 'selected' : ''}>The same month</option></select></div>
     <div class="card"><h2>Schedule</h2>
     <label for="startDate">Schedule start date</label><input id="startDate" type="date" min="${OT.FIRST_DATE}" required value="${s.startDate}">
     <p class="muted">1 January 2027 or later. Days before this date are hidden. The week containing it is week 1 of your rotation.</p>
@@ -370,7 +537,7 @@ function setup() {
   $('f').onsubmit = e => {
     e.preventDefault();
     const old = OT.hourlyRate(s);
-    ['salary', 'weeklyHours', 'shiftHours', 'holidayHours', 'holidayMonth', 'pattern'].forEach(k => s[k] = +$(k).value);
+    ['salary', 'weeklyHours', 'shiftHours', 'holidayHours', 'holidayMonth', 'pattern', 'otLag'].forEach(k => s[k] = +$(k).value);
     s.startDate = $('startDate').value;
     s.rotation = +document.querySelector('[name=rot]:checked').value;
     const r = OT.hourlyRate(s);
@@ -378,11 +545,7 @@ function setup() {
       data.ot.forEach(o => o.hourly = r);
     save(); tab = 'schedule'; view = { y: now.getFullYear(), m: now.getMonth() }; render(); window.scrollTo(0, 0); jumpToday();
   };
-  $('exp').onclick = () => {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    link.download = 'ot-tracker-backup.json'; link.click();
-  };
+  $('exp').onclick = () => { saveBackup(); render(); };
   $('imp').onclick = () => $('file').click();
   $('file').onchange = async e => {
     try {
